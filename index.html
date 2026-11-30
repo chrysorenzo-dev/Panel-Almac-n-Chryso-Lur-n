@@ -477,7 +477,7 @@ function rowsOf(ws,maxCols){const {r2,c2}=rangeOf(ws);const C=Math.min(c2,maxCol
 function findSheet(wb,key){const n=wb.SheetNames.find(x=>norm(x).includes(key));return n?wb.Sheets[n]:null}
 
 function parseWorkbook(wb,fileName){
-  const missing=[];const data={meta:{file:fileName,at:new Date().toISOString()},mov:[],mats:{},cells:[],maxCol:43,maestro:{},maestroTotal:0};
+  const missing=[];const data={meta:{file:fileName,at:new Date().toISOString()},mov:[],mats:{},cells:[],xz:[],maxCol:43,maestro:{},maestroTotal:0};
   const defs=[
    {key:'ingreso',sheet:'ingreso',map:{doc:0,mat:1,guia:2,fecha:3,desc:4,lote:5,cant:6,um:7,venc:8,user:9},need:['mat','doc']},
    {key:'consumo',sheet:'consumo',map:{orden:0,doc:1,mat:2,fecha:3,desc:4,lote:5,cant:6,um:7,user:8},need:['mat','doc']},
@@ -528,6 +528,12 @@ function parseWorkbook(wb,fileName){
         }
       }
     }
+    // XX (Maquinaria QSI) y ZZ (Zona de dispensación): direcciones fijas en la hoja LAYOUT
+    const putXZ=(code,r,c)=>{const v=cellV(wl,r,c);
+      if(typeof v==='string'&&v.trim()){const key=norm(v);
+        data.xz.push([code,CAT_BY_KEY[key]?key:(key.startsWith('ubicacion vacia')?'vacia':'otro:'+v.trim())])}};
+    for(let x=1;x<=4;x++)putXZ('XX.'+pad2(x)+'.01',70,3+x);              // D70..G70
+    for(let c=1;c<=8;c++)for(let lv=1;lv<=(c<=6?5:7);lv++)putXZ('ZZ.'+pad2(c)+'.'+pad2(lv),71-lv,44+c); // AS..AZ, filas 70..64
   }else missing.push('layout');
   const wm=findSheet(wb,'maestro');
   if(wm){
@@ -583,8 +589,14 @@ function prepare(){
   S.invLines=Object.keys(S.maestro).reduce((a,k)=>a+S.maestro[k].length,0);
   S.meta=S.meta&&typeof S.meta==='object'?S.meta:{file:'LAYOUT v3.0.xlsm',at:new Date().toISOString()};
   S.cellMap={};S.cells.forEach(c=>{if(Array.isArray(c)&&c[0])S.cellMap[c[0]]=c[1]});
-  ['X.01.01','X.02.01','X.03.01','X.04.01'].forEach(k=>{if(S.cellMap[k]==null)S.cellMap[k]='maquinaria qsi'});
+  S.xzMap={};(Array.isArray(S.xz)?S.xz:[]).forEach(c=>{if(Array.isArray(c)&&c[0]){S.cellMap[c[0]]=c[1];S.xzMap[c[0]]=1}});
+  ['XX.01.01','XX.02.01','XX.03.01','XX.04.01'].forEach(k=>{if(S.cellMap[k]==null)S.cellMap[k]='maquinaria qsi'});
   zCodes().forEach(z=>{if(S.cellMap[z.code]==null)S.cellMap[z.code]='vacia'});
+  ['XX','ZZ'].forEach(pf=>Object.keys(S.maestro).filter(k=>k.startsWith(pf+'.')).forEach(k=>{
+    if(!S.xzMap[k]&&(S.cellMap[k]==null||S.cellMap[k]==='vacia')){
+      const t=S.mats[S.maestro[k][0].mat];const key=t?norm(t.tipo):'';
+      S.cellMap[k]=CAT_BY_KEY[key]?key:(S.cellMap[k]==null?'vacia':'no estan en sistema');
+    }}));
   S.hasInv=Object.keys(S.maestro).length>0;
   S.dates=[...new Set(S.mov.map(m=>m.fecha).filter(Boolean))].sort();
   S.users=[...new Set(S.mov.map(m=>m.user).filter(Boolean))].sort();
@@ -754,7 +766,7 @@ function topHTML(){
   ${list.map(x=>`<tr><td class="desc"><button class="link mono" data-goto-mat="${esc(x.mat)}">${esc(x.mat)}</button> ${esc(x.desc)}</td><td class="num">${nf.format(x.n)}</td><td class="num">${fmt(x.q)} ${esc(x.um)}</td></tr>`).join('')}</tbody></table></div>`;
 }
 
-function xCells(){return ['X.01.01','X.02.01','X.03.01','X.04.01'].map(k=>[k,S.cellMap[k]])}
+function xCells(){return ['XX.01.01','XX.02.01','XX.03.01','XX.04.01'].map(k=>[k,S.cellMap[k]])}
 function aisles(){const o={};S.cells.forEach(c=>{const p=c[0].slice(0,2);(o[p]||(o[p]=[])).push(c[0])});return o}
 function mapaHTML(){
   const A=aisles();const names=Object.keys(A).sort();
@@ -797,7 +809,7 @@ function mapInner(names,A){
     for(let lv=5;lv>=1;lv--){
     for(let x=1;x<=XN;x++){
       if(lv!==1){cells+=`<div class="gap"></div>`;continue}
-      const xc='X.'+pad2(x)+'.01';const xcat=S.cellMap[xc];const xci=catInfo(xcat);const xit=S.maestro[xc]||[];
+      const xc='XX.'+pad2(x)+'.01';const xcat=S.cellMap[xc];const xci=catInfo(xcat);const xit=S.maestro[xc]||[];
       let xcls='cell base-lv';let xst='';if(UI.map.mode==='occ'){if(!CATS_LIBRES.includes(xcat))xcls+=' occ'}else{xcls+=' cat';xst=`background:${xci.c}`}
       if(xit.length>1)xcls+=' multi';if(UI.sel===xc)xcls+=' sel';
       if(cats.size&&!cats.has(xcat))xcls+=' dim';if(ms){if(ms.has(xc))xcls+=' hit';else xcls+=' dim'}
@@ -832,8 +844,8 @@ function zCodes(){
   const L=[];
   for(let c=1;c<=8;c++){
     const k=pad2(c);
-    if(c<=6){L.push({code:'Z.'+k+'.05',col:c,row:'1 / 4',top:1});for(let lv=4;lv>=1;lv--)L.push({code:'Z.'+k+'.'+pad2(lv),col:c,row:String(8-lv),base:lv===1})}
-    else{L.push({code:'Z.'+k+'.07',col:c,row:'1',top:1},{code:'Z.'+k+'.06',col:c,row:'2'},{code:'Z.'+k+'.05',col:c,row:'3'},{code:'Z.'+k+'.04',col:c,row:'4'},{code:'Z.'+k+'.03',col:c,row:'5'},{code:'Z.'+k+'.01',col:c,row:'6 / 8',base:true})}
+    if(c<=6){L.push({code:'ZZ.'+k+'.05',col:c,row:'1 / 4',top:1});for(let lv=4;lv>=1;lv--)L.push({code:'ZZ.'+k+'.'+pad2(lv),col:c,row:String(8-lv),base:lv===1})}
+    else{L.push({code:'ZZ.'+k+'.07',col:c,row:'1',top:1},{code:'ZZ.'+k+'.06',col:c,row:'2'},{code:'ZZ.'+k+'.05',col:c,row:'3'},{code:'ZZ.'+k+'.04',col:c,row:'4'},{code:'ZZ.'+k+'.03',col:c,row:'5'},{code:'ZZ.'+k+'.02',col:c,row:'6'},{code:'ZZ.'+k+'.01',col:c,row:'7',base:true})}
   }
   return L;
 }
