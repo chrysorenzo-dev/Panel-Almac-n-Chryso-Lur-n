@@ -242,7 +242,76 @@ td a,.link{color:var(--accent-soft);font-weight:600;background:none;border:0;pad
 .puente{grid-column:1 / -1;width:calc(var(--cs) * 48 + 30px);display:flex;flex-direction:column;align-items:flex-start;height:calc(var(--cs) + 12px);margin-bottom:6px}
 .puente-bar{width:100%;height:8px;background:#7f7f7f;flex:none}
 .puente-box{margin-top:6px;margin-left:calc(var(--cs) * 17.5);padding:4px 18px;background:#fff2cc;border:2px solid #111827;color:#111827;font-size:12px;font-weight:800;white-space:nowrap}
-.mapwrap{position:relative;--cs:25px;width:calc(var(--cs) * 50 + 40px)}
+.map-split{display:flex;align-items:stretch;gap:28px;width:max-content}
+.left-wing{
+  width:380px;
+  flex:none;
+  display:flex;
+  flex-direction:column;
+  justify-content:space-between;
+  padding-top:34px;
+  padding-bottom:38px;
+  border-right:2px solid #94a3b8;
+  padding-right:18px;
+  gap:16px;
+}
+.lw-row{display:flex;align-items:stretch;gap:12px}
+.lw-box{
+  width:88px;
+  flex:none;
+  background:#0a2540;
+  color:#ffffff;
+  font-size:11px;
+  font-weight:700;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  text-align:center;
+  padding:8px 6px;
+  letter-spacing:.03em;
+  line-height:1.25;
+}
+.lw-rampa{min-height:76px}
+.lw-entrada{min-height:62px;margin-bottom:28px}
+.lw-zone{
+  flex:1;
+  display:flex;
+  align-items:center;
+  gap:10px;
+  border-top:1px solid #cbd5e1;
+  border-bottom:1px solid #cbd5e1;
+  padding:12px 8px;
+  min-height:175px;
+}
+.lw-vlabel{
+  writing-mode:vertical-rl;
+  transform:rotate(180deg);
+  font-size:10.5px;
+  font-weight:800;
+  color:#111827;
+  letter-spacing:.04em;
+  text-align:center;
+  white-space:nowrap;
+  border-right:1.5px solid #94a3b8;
+  padding-left:6px;
+  align-self:stretch;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+}
+.lw-zgrid{
+  display:grid;
+  grid-template-columns:repeat(var(--cols),22px);
+  grid-auto-rows:18px;
+  gap:6px 7px;
+}
+.lw-zgrid .cell{
+  width:22px;
+  height:18px;
+  border:1px solid rgba(15,23,42,.38);
+}
+.lw-zgrid .gap{width:22px;height:18px;background:transparent}
+.mapwrap{position:relative;--cs:25px;width:calc(var(--cs) * 50 + 40px);flex:none}
 .zona-disp{position:absolute;left:calc(var(--cs) * 40 + 30px);top:0;width:calc(var(--cs) * 8)}
 .zd-heads{display:grid;grid-template-columns:repeat(8,var(--cs));height:var(--cs)}
 .zd-label{position:absolute;left:calc(var(--cs) * 44 + 30px);transform:translateX(-50%);top:calc(var(--cs) * 6 + 14px);padding:4px 14px;background:#fff2cc;border:2px solid #111827;color:#111827;font-size:12px;font-weight:800;white-space:nowrap;z-index:5}
@@ -299,7 +368,6 @@ td a,.link{color:var(--accent-soft);font-weight:600;background:none;border:0;pad
   align-items:center;
   justify-content:center;
   padding:20px;
-  /* Color base OPACO: mientras la foto descarga, el panel de atrás no se transparenta */
   background-color:#0f172a;
   background:
     linear-gradient(135deg, rgba(15, 23, 42, 0.42) 0%, rgba(15, 23, 42, 0.25) 100%),
@@ -307,7 +375,6 @@ td a,.link{color:var(--accent-soft);font-weight:600;background:none;border:0;pad
   font-family:var(--font);
   color:var(--ink);
 }
-/* Sin sesión: el panel permanece oculto hasta iniciar sesión. Con sesión guardada: el login no se muestra ni un instante. */
 html:not(.authed) .app{visibility:hidden}
 html.authed #loginGate{display:none}
 #loginGate[hidden]{display:none}
@@ -338,7 +405,6 @@ html.authed #loginGate{display:none}
 </style>
 <link rel="preload" as="image" href="https://woycturpjrgacejnmnzz.supabase.co/storage/v1/object/public/Reporte%20de%20Excel/almacen.jpeg">
 <script>
-/* Se ejecuta antes de dibujar la página: si ya hay sesión guardada, se evita el destello del login */
 try{if(sessionStorage.getItem('almacen1811_session'))document.documentElement.classList.add('authed')}catch(e){}
 </script>
 </head><body>
@@ -487,7 +553,6 @@ function parseWorkbook(wb,fileName){
     const ws=findSheet(wb,d.sheet);if(!ws){missing.push(d.sheet);return}
     const all=rowsOf(ws,14);let map=d.map;
     if(d.key==='ingreso'){
-      /* INGRESO: se leen las columnas por el nombre del encabezado (incluye ORDEN DE COMPRA). Si el Excel es del formato anterior (sin esa columna) sigue funcionando. */
       const h=(all[0]||[]).map(x=>norm(x));const hasOC=h.includes('orden de compra');const s=hasOC?1:0;
       const eq=(k,fb)=>{const i=h.indexOf(k);return i>=0?i:fb};
       map={doc:eq('documento material',0),oc:hasOC?eq('orden de compra',1):-1,mat:eq('material',1+s),guia:eq('n° guia',2+s),fecha:eq('fecha',3+s),
@@ -512,28 +577,49 @@ function parseWorkbook(wb,fileName){
   }else missing.push('verificación');
   const wl=findSheet(wb,'layout');
   if(wl){
-    let maxCol=0;for(let c=8;c<=80;c++){if(typeof cellV(wl,1,c)==='number')maxCol=c}
-    if(!maxCol)maxCol=50;data.maxCol=maxCol-7;
-    const {r2}=rangeOf(wl);
-    for(let r=2;r<=Math.min(r2,120);r++){
-      const lab=cellV(wl,r,2);
+    const FIRST_DEF=8;
+    let firstCol=0;for(let c=1;c<=200;c++){if(cellV(wl,1,c)===1){firstCol=c;break}}
+    if(!firstCol)firstCol=FIRST_DEF;
+    const shift=firstCol-FIRST_DEF;
+    let maxCol=0;for(let c=firstCol;c<=firstCol+80;c++){if(typeof cellV(wl,1,c)==='number')maxCol=c}
+    if(!maxCol)maxCol=firstCol+42;data.maxCol=maxCol-firstCol+1;
+    const {r2}=rangeOf(wl);const lastRow=Math.min(r2,130);
+    let labCol=2,best=0;
+    for(let c=1;c<firstCol;c++){let n=0;for(let r=2;r<=lastRow;r++){const v=cellV(wl,r,c);if(typeof v==='string'&&/^[A-J]$/.test(v.trim()))n++}if(n>best){best=n;labCol=c}}
+    for(let r=2;r<=lastRow;r++){
+      const lab=cellV(wl,r,labCol);
       if(typeof lab==='string'&&/^[A-Z]$/.test(lab.trim())){
         const p='B'+lab.trim();
-        for(let k=0;k<5;k++)for(let c=8;c<=maxCol;c++){
+        for(let k=0;k<5;k++)for(let c=firstCol;c<=maxCol;c++){
           const v=cellV(wl,r+k,c);
           if(typeof v==='string'&&v.trim()){
             const key=norm(v);const cat=CAT_BY_KEY[key]?key:(key.startsWith('ubicacion vacia')?'vacia':'otro:'+v.trim());
-            data.cells.push([p+'.'+pad2(c-7)+'.'+pad2(5-k),cat==='ubicacion vacia'?'vacia':cat]);
+            data.cells.push([p+'.'+pad2(c-firstCol+1)+'.'+pad2(5-k),cat==='ubicacion vacia'?'vacia':cat]);
           }
         }
       }
     }
-    // XX (Maquinaria QSI) y ZZ (Zona de dispensación): direcciones fijas en la hoja LAYOUT
     const putXZ=(code,r,c)=>{const v=cellV(wl,r,c);
       if(typeof v==='string'&&v.trim()){const key=norm(v);
         data.xz.push([code,CAT_BY_KEY[key]?key:(key.startsWith('ubicacion vacia')?'vacia':'otro:'+v.trim())])}};
-    for(let x=1;x<=4;x++)putXZ('XX.'+pad2(x)+'.01',70,3+x);              // D70..G70
-    for(let c=1;c<=8;c++)for(let lv=1;lv<=(c<=6?5:7);lv++){if((c===7||c===8)&&lv===2)continue;putXZ('ZZ.'+pad2(c)+'.'+pad2(lv),71-lv,44+c)} // AS..AZ; niveles 01 y 02 unidos solo en columnas 07 y 08
+    for(let x=1;x<=4;x++)putXZ('XX.'+pad2(x)+'.01',70,3+x+shift);
+    for(let c=1;c<=8;c++)for(let lv=1;lv<=(c<=6?5:7);lv++){if((c===7||c===8)&&lv===2)continue;putXZ('ZZ.'+pad2(c)+'.'+pad2(lv),71-lv,44+c+shift)}
+    data.zrows={};
+    const merges=wl['!merges']||[];
+    for(let r=1;r<=lastRow;r++)for(let c=1;c<firstCol;c++){
+      const v=cellV(wl,r,c);if(typeof v!=='string')continue;
+      const m=norm(v).match(/^zona administrativ[oa]\s*(\d)$/);if(!m)continue;
+      const pf=m[1]==='1'?'ZA':m[1]==='2'?'ZB':'';if(!pf)continue;
+      const mg=merges.find(g=>g.s.r===r-1&&g.s.c===c-1);
+      const rEnd=mg?mg.e.r+1:r+13, cStart=mg?mg.e.c+2:c+3;
+      let n=0;const perRow=[];
+      for(let rr=r;rr<=rEnd;rr++){let rowN=0;
+        for(let cc=cStart;cc<labCol;cc++){const x=cellV(wl,rr,cc);
+          if(typeof x==='string'&&x.trim()){const key=norm(x);n++;rowN++;
+            data.xz.push([pf+'.'+pad2(n)+'.01',CAT_BY_KEY[key]?key:(key.startsWith('ubicacion vacia')?'vacia':'otro:'+x.trim())])}}
+        if(rowN)perRow.push(rowN)}
+      if(n)data.zrows[pf]=perRow;
+    }
   }else missing.push('layout');
   const wm=findSheet(wb,'maestro');
   if(wm){
@@ -560,7 +646,7 @@ function parseWorkbook(wb,fileName){
 }
 
 let S=null;
-let syncState='idle';
+let syncState='idle';let syncErr='';
 let lastSyncAt=0;
 const UI={view:'resumen',tab:'consumo',f:{from:'',to:'',q:'',user:'',um:''},sort:{k:'fecha',dir:-1},limit:150,
   map:{mode:'cat',aisle:'',q:'',cats:new Set()},sel:''};
@@ -586,7 +672,6 @@ function prepare(){
     const arr=Array.isArray(v)?v:(v&&typeof v==='object'?[v]:[]);
     if(arr.length)S.maestro[k]=arr;else delete S.maestro[k];
   });
-  // Las ubicaciones ZZ.07.01/02 y ZZ.08.01/02 forman una sola celda: consolidar el stock en nivel 01.
   ['07','08'].forEach(c=>{
     const lower='ZZ.'+c+'.01', upper='ZZ.'+c+'.02';
     if(S.maestro[upper]&&S.maestro[upper].length){S.maestro[lower]=(S.maestro[lower]||[]).concat(S.maestro[upper]);}
@@ -599,7 +684,7 @@ function prepare(){
   delete S.cellMap['ZZ.07.02'];delete S.cellMap['ZZ.08.02'];
   ['XX.01.01','XX.02.01','XX.03.01','XX.04.01'].forEach(k=>{if(S.cellMap[k]==null)S.cellMap[k]='maquinaria qsi'});
   zCodes().forEach(z=>{if(S.cellMap[z.code]==null)S.cellMap[z.code]='vacia'});
-  ['XX','ZZ'].forEach(pf=>Object.keys(S.maestro).filter(k=>k.startsWith(pf+'.')).forEach(k=>{
+  ['XX','ZZ','ZA','ZB'].forEach(pf=>Object.keys(S.maestro).filter(k=>k.startsWith(pf+'.')).forEach(k=>{
     if(!S.xzMap[k]&&(S.cellMap[k]==null||S.cellMap[k]==='vacia')){
       const t=S.mats[S.maestro[k][0].mat];const key=t?norm(t.tipo):'';
       S.cellMap[k]=CAT_BY_KEY[key]?key:(S.cellMap[k]==null?'vacia':'no estan en sistema');
@@ -626,11 +711,11 @@ async function syncFromSupabase(force){
     if(d.mov.length||d.cells.length||Object.keys(d.mats).length){
       S=d;prepare();save();syncState='ok';lastSyncAt=Date.now();render();
     }else{
-      syncState='error';updateStatusPill();
+      syncState='error';syncErr='el archivo no tiene las hojas esperadas';updateStatusPill();
     }
   }catch(err){
     console.warn('No se pudo sincronizar desde Supabase:',err);
-    syncState='error';updateStatusPill();
+    syncState='error';syncErr=String(err&&err.message||err);updateStatusPill();
   }
 }
 
@@ -659,9 +744,11 @@ function updateStatusPill(){
   }
   if(syncState==='error'&&S){
     st.className='pill-st ok';
-    st.innerHTML=`<i></i>Caché local · ${esc(S.meta.file)} · ${esc(new Date(S.meta.at).toLocaleString('es-PE',{dateStyle:'short',timeStyle:'short'}))}`;
+    st.title='No se pudo leer el Excel de la nube: '+syncErr;
+    st.innerHTML=`<i></i>⚠ Nube no disponible (${esc(syncErr)}) · Caché local · ${esc(S.meta.file)} · ${esc(new Date(S.meta.at).toLocaleString('es-PE',{dateStyle:'short',timeStyle:'short'}))}`;
     return;
   }
+  if(syncState==='error'&&!S){st.className='pill-st';st.innerHTML='<i></i>⚠ No se pudo leer el Excel de la nube ('+esc(syncErr)+'). Usa «Elegir LAYOUT v3.0.xlsm».';return}
   st.className='pill-st'+(S?' ok':'');
   st.innerHTML=S
     ? `<i></i>Datos actualizados · ${esc(S.meta.file)} · ${esc(new Date(S.meta.at).toLocaleString('es-PE',{dateStyle:'short',timeStyle:'short'}))}`
@@ -773,10 +860,12 @@ function topHTML(){
   ${list.map(x=>`<tr><td class="desc"><button class="link mono" data-goto-mat="${esc(x.mat)}">${esc(x.mat)}</button> ${esc(x.desc)}</td><td class="num">${nf.format(x.n)}</td><td class="num">${fmt(x.q)} ${esc(x.um)}</td></tr>`).join('')}</tbody></table></div>`;
 }
 
-function xCells(){return ['XX.01.01','XX.02.01','XX.03.01','XX.04.01'].map(k=>[k,S.cellMap[k]])}
+function zaCodes(pf){return Object.keys(S.xzMap||{}).filter(k=>k.startsWith(pf+'.')).sort()}
+function xCells(){return ['XX.01.01','XX.02.01','XX.03.01','XX.04.01'].map(k=>[k,S.cellMap[k]]).concat(zaCodes('ZA').concat(zaCodes('ZB')).map(k=>[k,S.cellMap[k]]))}
+function aisleNames(A){const n=Object.keys(A).sort();['ZA','ZB'].forEach(z=>{if(zaCodes(z).length)n.push(z)});return n}
 function aisles(){const o={};S.cells.forEach(c=>{const p=c[0].slice(0,2);(o[p]||(o[p]=[])).push(c[0])});return o}
 function mapaHTML(){
-  const A=aisles();const names=Object.keys(A).sort();
+  const A=aisles();const names=aisleNames(A);
   const cc=countBy(S.cells.concat(xCells()),c=>c[1]);
   const keys=Object.keys(cc).sort((a,b)=>cc[b]-cc[a]);
   let h=`<div class="filters">
@@ -795,6 +884,7 @@ function matchSet(){
   const q=UI.map.q.trim();if(!q)return null;
   const set=new Set();const qn=norm(q);
   if(/^b[a-j]\.?\d/i.test(q)||/^b[a-j]$/i.test(q)){const p=q.toUpperCase();S.cells.forEach(c=>{if(c[0].startsWith(p))set.add(c[0])});return set}
+  if(/^z[ab]\.?\d/i.test(q)||/^z[ab]$/i.test(q)){const p=q.toUpperCase();Object.keys(S.cellMap).forEach(k=>{if(k.startsWith(p))set.add(k)});return set}
   Object.keys(S.maestro).forEach(loc=>{
     if(S.maestro[loc].some(x=>{const nm=(S.mats[x.mat]||{}).nom||'';
       return x.mat===q.trim()||norm(nm).includes(qn)||norm(x.lote)===qn}))set.add(loc)});
@@ -803,7 +893,26 @@ function matchSet(){
 function mapInner(names,A){
   const ms=matchSet();const cats=UI.map.cats;
   const AISLE_COLS={BB:42,BC:42,BD:36,BE:36,BF:36,BG:36,BH:36,BI:36,BJ:36};
-  const body=names.filter(n=>!UI.map.aisle||UI.map.aisle===n).map(p=>{
+  const showLeft=!UI.map.aisle||UI.map.aisle==='ZA'||UI.map.aisle==='ZB';
+  const leftHTML=showLeft?`
+    <aside class="left-wing" aria-label="Rampas y Zonas Administrativas">
+      <div class="lw-row">
+        <div class="lw-box lw-entrada">ENTRADA A<br>ALMACÉN</div>
+      </div>
+      <div class="lw-row">
+        <div class="lw-box lw-rampa">RAMPA 1</div>
+      </div>
+      ${(!UI.map.aisle||UI.map.aisle==='ZA')?zonaAdminHTML('ZA',ms,cats):''}
+      <div class="lw-row">
+        <div class="lw-box lw-rampa">RAMPA 2</div>
+      </div>
+      ${(!UI.map.aisle||UI.map.aisle==='ZB')?zonaAdminHTML('ZB',ms,cats):''}
+      <div class="lw-row">
+        <div class="lw-box lw-rampa">RAMPA 3</div>
+      </div>
+    </aside>`:'';
+
+  const body=names.filter(n=>n!=='ZA'&&n!=='ZB'&&(!UI.map.aisle||UI.map.aisle===n)).map(p=>{
     const cols=AISLE_COLS[p]||S.maxCol;
     const XN=(p==='BJ')?4:0;
     let cells='';for(let x=1;x<=XN;x++)cells+=`<div class="cn hd" style="grid-column:${x}"></div>`;
@@ -814,24 +923,54 @@ function mapInner(names,A){
       cells+=`<div class="zona-band">ZONA DE PRODUCTOS IQBF</div>`;
     }
     for(let lv=5;lv>=1;lv--){
-    for(let x=1;x<=XN;x++){
-      if(lv!==1){cells+=`<div class="gap"></div>`;continue}
-      const xc='XX.'+pad2(x)+'.01';const xcat=S.cellMap[xc];const xci=catInfo(xcat);const xit=S.maestro[xc]||[];
-      let xcls='cell base-lv';let xst='';if(UI.map.mode==='occ'){if(!CATS_LIBRES.includes(xcat))xcls+=' occ'}else{xcls+=' cat';xst=`background:${xci.c}`}
-      if(xit.length>1)xcls+=' multi';if(UI.sel===xc)xcls+=' sel';
-      if(cats.size&&!cats.has(xcat))xcls+=' dim';if(ms){if(ms.has(xc))xcls+=' hit';else xcls+=' dim'}
-      const xtip=xc+'\n'+xci.n+xit.map(q=>'\n'+q.mat+' '+((S.mats[q.mat]||{}).nom||'')+' (Cant: '+q.cant+')').join('');
-      cells+=`<button class="${xcls}" style="${xst}" data-code="${xc}" data-tip="${esc(xtip)}" aria-label="${esc(xtip.replace(/\n/g,', '))}"></button>`;
+      for(let x=1;x<=XN;x++){
+        if(lv!==1){cells+=`<div class="gap"></div>`;continue}
+        const xc='XX.'+pad2(x)+'.01';const xcat=S.cellMap[xc];const xci=catInfo(xcat);const xit=S.maestro[xc]||[];
+        let xcls='cell base-lv';let xst='';if(UI.map.mode==='occ'){if(!CATS_LIBRES.includes(xcat))xcls+=' occ'}else{xcls+=' cat';xst=`background:${xci.c}`}
+        if(xit.length>1)xcls+=' multi';if(UI.sel===xc)xcls+=' sel';
+        if(cats.size&&!cats.has(xcat))xcls+=' dim';if(ms){if(ms.has(xc))xcls+=' hit';else xcls+=' dim'}
+        const xtip=xc+'\n'+xci.n+xit.map(q=>'\n'+q.mat+' '+((S.mats[q.mat]||{}).nom||'')+' (Cant: '+q.cant+')').join('');
+        cells+=`<button class="${xcls}" style="${xst}" data-code="${xc}" data-tip="${esc(xtip)}" aria-label="${esc(xtip.replace(/\n/g,', '))}"></button>`;
+      }
+      for(let c=1;c<=cols;c++){
+        const code=p+'.'+pad2(c)+'.'+pad2(lv);const cat=S.cellMap[code];
+        if(cat==null){cells+=`<div class="gap"></div>`;continue}
+        const ci=catInfo(cat);const items=S.maestro[code]||[];const ocupada=!CATS_LIBRES.includes(cat);
+        let cls='cell';let st='';
+        if(items.length>1)cls+=' multi';
+        if(lv===5)cls+=' top-lv';
+        if(lv===1)cls+=' base-lv';
+        if(UI.map.mode==='occ'){if(ocupada)cls+=' occ'}
+        else if(ci.c){cls+=' cat';st=`background:${ci.c}`}
+        if(cats.size&&!cats.has(cat))cls+=' dim';
+        if(ms){if(ms.has(code))cls+=' hit';else cls+=' dim'}
+        if(UI.sel===code)cls+=' sel';
+        const tip=code+'\n'+ci.n+(items.length>1?'\n'+items.length+' materiales en esta ubicación:':'')+
+          items.map(x=>'\n'+(items.length>1?'• ':'')+x.mat+' '+((S.mats[x.mat]||{}).nom||'')+' (Cant: '+x.cant+')').join('');
+        cells+=`<button class="${cls}" style="${st}" data-code="${code}" data-tip="${esc(tip)}" aria-label="${esc(tip.replace(/\n/g,', '))}"></button>`;
+      }
     }
-    for(let c=1;c<=cols;c++){
-      const code=p+'.'+pad2(c)+'.'+pad2(lv);const cat=S.cellMap[code];
-      if(cat==null){cells+=`<div class="gap"></div>`;continue}
-      const ci=catInfo(cat);const items=S.maestro[code]||[];const ocupada=!CATS_LIBRES.includes(cat);
+    if(XN)cells+=`<div class="puente"><div class="puente-bar"></div><div class="puente-box">PUENTE BLOQUEADO HACIA QSI PERÚ</div></div>`;
+    const n=(A[p]||[]).filter(code=>+code.split('.')[1]<=cols).length;
+    const aisleLabel=p.startsWith('B')&&p.length===2?p.slice(1):p;
+    return `<div class="aisle"><h3><span class="aisle-tag">${esc(aisleLabel)}</span> Pasillo ${p} <small>${nf.format(n)} ubicaciones</small></h3><div class="agrid" style="--cols:${cols+XN}${XN?'':';margin-left:calc(var(--cs) * 4)'}">${cells}${zonaIQBF?'<div class="zona-box" aria-hidden="true"></div>':''}${p==='BJ'?zonaDispHTML():''}</div></div>`
+  }).join('');
+
+  return `<div class="map-split">${leftHTML}<div class="mapwrap">${body}</div></div>`;
+}
+
+function zonaAdminHTML(pf,ms,cats){
+  const codes=zaCodes(pf);
+  const perRow=(S.zrows&&S.zrows[pf])||[];
+  const W=Math.max(9,...perRow);
+  let cells='',i=0;
+  (perRow.length?perRow:[codes.length]).forEach(nr=>{
+    for(let j=0;j<W;j++){
+      if(j>=nr||i>=codes.length){cells+=`<div class="gap"></div>`;continue}
+      const code=codes[i++];const cat=S.cellMap[code];const ci=catInfo(cat);const items=S.maestro[code]||[];
       let cls='cell';let st='';
       if(items.length>1)cls+=' multi';
-      if(lv===5)cls+=' top-lv';
-      if(lv===1)cls+=' base-lv';
-      if(UI.map.mode==='occ'){if(ocupada)cls+=' occ'}
+      if(UI.map.mode==='occ'){if(!CATS_LIBRES.includes(cat))cls+=' occ'}
       else if(ci.c){cls+=' cat';st=`background:${ci.c}`}
       if(cats.size&&!cats.has(cat))cls+=' dim';
       if(ms){if(ms.has(code))cls+=' hit';else cls+=' dim'}
@@ -840,12 +979,14 @@ function mapInner(names,A){
         items.map(x=>'\n'+(items.length>1?'• ':'')+x.mat+' '+((S.mats[x.mat]||{}).nom||'')+' (Cant: '+x.cant+')').join('');
       cells+=`<button class="${cls}" style="${st}" data-code="${code}" data-tip="${esc(tip)}" aria-label="${esc(tip.replace(/\n/g,', '))}"></button>`;
     }
-    }
-    if(XN)cells+=`<div class="puente"><div class="puente-bar"></div><div class="puente-box">PUENTE BLOQUEADO HACIA QSI PERÚ</div></div>`;
-    const n=(A[p]||[]).filter(code=>+code.split('.')[1]<=cols).length;
-    const aisleLabel=p.startsWith('B')&&p.length===2?p.slice(1):p;
-    return `<div class="aisle"><h3><span class="aisle-tag">${esc(aisleLabel)}</span> Pasillo ${p} <small>${nf.format(n)} ubicaciones</small></h3><div class="agrid" style="--cols:${cols+XN}${XN?'':';margin-left:calc(var(--cs) * 4)'}">${cells}${zonaIQBF?'<div class="zona-box" aria-hidden="true"></div>':''}${p==='BJ'?zonaDispHTML():''}</div></div>`}).join('');
-  return `<div class="mapwrap">${body}</div>`;
+  });
+  const nm=pf==='ZA'?'ZONA ADMINISTRATIVA 1':'ZONA ADMINISTRATIVA 2';
+  return `<div class="lw-row">
+    <div class="lw-zone" title="${nm} (${codes.length} ubicaciones)">
+      <div class="lw-vlabel">${nm}</div>
+      <div class="lw-zgrid" style="--cols:${W}">${cells}</div>
+    </div>
+  </div>`;
 }
 function zCodes(){
   const L=[];
@@ -884,7 +1025,7 @@ function detailHTML(){
     <div class="detail-head-left">
       <div class="code">${code}</div>
       <div class="coords-inline">
-        <span>Pasillo <b>${esc(p[0])}</b></span>
+        <span>${/^Z[AB]$/.test(p[0])?'Zona':'Pasillo'} <b>${esc(p[0])}</b></span>
         <span>·</span>
         <span>Columna <b>${+p[1]}</b></span>
         <span>·</span>
@@ -916,7 +1057,7 @@ function detailHTML(){
 }
 function bindMapa(){
   const mq=$('#mq');
-  mq.addEventListener('input',()=>{UI.map.q=mq.value;const A=aisles();$('#map').innerHTML=mapInner(Object.keys(A).sort(),A)});
+  mq.addEventListener('input',()=>{UI.map.q=mq.value;const A=aisles();$('#map').innerHTML=mapInner(aisleNames(A),A)});
   $('#maisle').addEventListener('change',e=>{UI.map.aisle=e.target.value;render()});
 }
 
@@ -976,7 +1117,7 @@ function bindMov(){
   $('#fcopy').addEventListener('click',copyTable);
   const mo=$('#fmore');if(mo)mo.addEventListener('click',()=>{UI.limit+=500;render()});
 }
-/* ================= NUEVOS SEGMENTOS: Stock por material · Ubicaciones libres · Análisis de movimientos · Exportar a Excel ================= */
+
 UI.stock={q:'',sel:''};
 UI.a={from:'',to:'',tipo:'consumo'};
 UI.lib={aisle:'',lv:'',kind:'',limit:300,conf:false};
@@ -994,7 +1135,6 @@ function dayPill(d){
 }
 function kcardSimple(l,v,s,sc){return `<div class="kcard"><div><div class="l">${l}</div><div class="v">${v}</div><div class="s ${sc||'up'}">${s}</div></div></div>`}
 
-/* ---------- Exportar a Excel (si no carga la librería, descarga CSV) ---------- */
 function downloadBlob(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
 function stampName(base){const d=new Date();const p=n=>String(n).padStart(2,'0');return base+'_'+d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())}
 function exportRows(base,sheets){
@@ -1016,7 +1156,6 @@ function exportRows(base,sheets){
   downloadBlob(new Blob([csv],{type:'text/csv;charset=utf-8'}),stampName(base)+'.csv');
 }
 
-/* ---------- STOCK POR MATERIAL ---------- */
 function stockByMat(){
   const g={};
   Object.keys(S.maestro).forEach(loc=>S.maestro[loc].forEach(x=>{
@@ -1078,7 +1217,6 @@ function bindStock(){
   $('#sclear').addEventListener('click',()=>{UI.stock.q='';UI.stock.sel='';render()});
 }
 
-/* ---------- UBICACIONES LIBRES POR PASILLO ---------- */
 function libresRows(){return S.cells.map(c=>{const p=c[0].split('.');return {code:c[0],cat:c[1],pas:p[0],col:+p[1],lv:+p[2],libre:CATS_LIBRES.includes(c[1])}})}
 function libresData(){
   const all=libresRows();const pas=[...new Set(all.map(r=>r.pas))].sort();
@@ -1087,7 +1225,6 @@ function libresData(){
   const f=UI.lib;
   const list=all.filter(r=>r.libre&&(!f.aisle||r.pas===f.aisle)&&(!f.lv||r.lv===+f.lv)&&(!f.kind||r.cat===f.kind))
     .sort((a,b)=>a.pas.localeCompare(b.pas)||a.col-b.col||a.lv-b.lv);
-  /* Conflictos: el plano la marca libre, pero MAESTRO le asigna material (no depende de los filtros) */
   const conf=all.filter(r=>r.libre&&S.maestro[r.code]).sort((a,b)=>a.pas.localeCompare(b.pas)||a.col-b.col||a.lv-b.lv);
   return {all,pas,by,list,conf};
 }
@@ -1151,7 +1288,6 @@ function bindLibres(){
   const mo=$('#lmore');if(mo)mo.addEventListener('click',()=>{UI.lib.limit+=500;render()});
 }
 
-/* ---------- ANÁLISIS DE MOVIMIENTOS ---------- */
 function analisisData(){
   const a=UI.a;
   const rows=S.mov.filter(m=>(!a.from||m.fecha>=a.from)&&(!a.to||m.fecha<=a.to));
@@ -1232,7 +1368,6 @@ function bindAnalisis(){
   $('#aclear').addEventListener('click',()=>{UI.a.from='';UI.a.to='';render()});
 }
 
-/* ---------- Botones «Descargar Excel» ---------- */
 function doExport(kind){
   if(!S)return;
   if(kind==='stock')exportRows('Stock_por_material',stockExportSheets());
