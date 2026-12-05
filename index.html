@@ -242,7 +242,17 @@ td a,.link{color:var(--accent-soft);font-weight:600;background:none;border:0;pad
 .puente{grid-column:1 / -1;width:calc(var(--cs) * 48 + 30px);display:flex;flex-direction:column;align-items:flex-start;height:calc(var(--cs) + 12px);margin-bottom:6px}
 .puente-bar{width:100%;height:8px;background:#7f7f7f;flex:none}
 .puente-box{margin-top:6px;margin-left:calc(var(--cs) * 17.5);padding:4px 18px;background:#fff2cc;border:2px solid #111827;color:#111827;font-size:12px;font-weight:800;white-space:nowrap}
-.map-split{display:flex;align-items:stretch;gap:28px;width:max-content}
+.mrow{display:flex;align-items:stretch;gap:28px;margin-bottom:10px}
+.mgroup{flex:none}
+.lw-slot{width:380px;flex:none;display:flex;align-items:flex-start;gap:0;padding:0 14px 0 0;border-left:2px solid #94a3b8;border-right:2px solid #94a3b8;position:relative;margin-top:22px}
+.lw-slot-z{align-items:stretch;padding:0 14px 0 0;border-top:1.5px solid #94a3b8;border-bottom:1.5px solid #94a3b8;margin-top:22px}
+.lw-slot-empty{border-color:transparent}
+.lw-slot .lw-box{align-self:flex-start;margin:0}
+.lw-slot .lw-entrada{margin-bottom:0}
+.lw-lines{flex:1;align-self:flex-start;padding-top:20px}
+.lw-lines i{display:block;height:0;border-top:1.5px solid #94a3b8;width:92%}
+.lw-frame{flex:1;align-self:stretch;min-height:76px;border:1.5px solid #94a3b8;border-left:none;margin:6px 0 6px 0}
+.lw-slot-z .lw-zone{flex:1;border:none;min-height:0;padding:10px 8px}
 .left-wing{
   width:380px;
   flex:none;
@@ -508,7 +518,7 @@ const CATS=[
 ];
 const CAT_BY_KEY={};CATS.forEach(c=>CAT_BY_KEY[c.k]=c);
 const CATS_LIBRES=['vacia','ubicaciones ganadas'];
-const LS_KEY='panel-almacen-1811.v1';
+const LS_KEY='panel-almacen-1811.v2';
 const VALID_VIEWS=['resumen','mapa','stock','libres','analisis','movimientos'];
 
 const $=s=>document.querySelector(s);
@@ -603,7 +613,10 @@ function parseWorkbook(wb,fileName){
       if(typeof v==='string'&&v.trim()){const key=norm(v);
         data.xz.push([code,CAT_BY_KEY[key]?key:(key.startsWith('ubicacion vacia')?'vacia':'otro:'+v.trim())])}};
     for(let x=1;x<=4;x++)putXZ('XX.'+pad2(x)+'.01',70,3+x+shift);
-    for(let c=1;c<=8;c++)for(let lv=1;lv<=(c<=6?5:7);lv++){if((c===7||c===8)&&lv===2)continue;putXZ('ZZ.'+pad2(c)+'.'+pad2(lv),71-lv,44+c+shift)}
+    for(let c=1;c<=8;c++){
+      if(c<=6){for(let lv=1;lv<=5;lv++)putXZ('ZZ.'+pad2(c)+'.'+pad2(lv),71-lv,44+c+shift)}
+      else{[1,3,4,5,6,7].forEach((lv,i)=>putXZ('ZZ.'+pad2(c)+'.'+pad2(i+1),71-lv,44+c+shift))} // columnas 07 y 08: 6 celdas -> 01 (base, alta) … 06 (arriba)
+    }
     data.zrows={};
     const merges=wl['!merges']||[];
     for(let r=1;r<=lastRow;r++)for(let c=1;c<firstCol;c++){
@@ -672,16 +685,10 @@ function prepare(){
     const arr=Array.isArray(v)?v:(v&&typeof v==='object'?[v]:[]);
     if(arr.length)S.maestro[k]=arr;else delete S.maestro[k];
   });
-  ['07','08'].forEach(c=>{
-    const lower='ZZ.'+c+'.01', upper='ZZ.'+c+'.02';
-    if(S.maestro[upper]&&S.maestro[upper].length){S.maestro[lower]=(S.maestro[lower]||[]).concat(S.maestro[upper]);}
-    delete S.maestro[upper];
-  });
   S.invLines=Object.keys(S.maestro).reduce((a,k)=>a+S.maestro[k].length,0);
   S.meta=S.meta&&typeof S.meta==='object'?S.meta:{file:'LAYOUT v3.0.xlsm',at:new Date().toISOString()};
   S.cellMap={};S.cells.forEach(c=>{if(Array.isArray(c)&&c[0])S.cellMap[c[0]]=c[1]});
-  S.xzMap={};(Array.isArray(S.xz)?S.xz:[]).forEach(c=>{if(Array.isArray(c)&&c[0]&&!['ZZ.07.02','ZZ.08.02'].includes(c[0])){S.cellMap[c[0]]=c[1];S.xzMap[c[0]]=1}});
-  delete S.cellMap['ZZ.07.02'];delete S.cellMap['ZZ.08.02'];
+  S.xzMap={};(Array.isArray(S.xz)?S.xz:[]).forEach(c=>{if(Array.isArray(c)&&c[0]){S.cellMap[c[0]]=c[1];S.xzMap[c[0]]=1}});
   ['XX.01.01','XX.02.01','XX.03.01','XX.04.01'].forEach(k=>{if(S.cellMap[k]==null)S.cellMap[k]='maquinaria qsi'});
   zCodes().forEach(z=>{if(S.cellMap[z.code]==null)S.cellMap[z.code]='vacia'});
   ['XX','ZZ','ZA','ZB'].forEach(pf=>Object.keys(S.maestro).filter(k=>k.startsWith(pf+'.')).forEach(k=>{
@@ -893,26 +900,7 @@ function matchSet(){
 function mapInner(names,A){
   const ms=matchSet();const cats=UI.map.cats;
   const AISLE_COLS={BB:42,BC:42,BD:36,BE:36,BF:36,BG:36,BH:36,BI:36,BJ:36};
-  const showLeft=!UI.map.aisle||UI.map.aisle==='ZA'||UI.map.aisle==='ZB';
-  const leftHTML=showLeft?`
-    <aside class="left-wing" aria-label="Rampas y Zonas Administrativas">
-      <div class="lw-row">
-        <div class="lw-box lw-entrada">ENTRADA A<br>ALMACÉN</div>
-      </div>
-      <div class="lw-row">
-        <div class="lw-box lw-rampa">RAMPA 1</div>
-      </div>
-      ${(!UI.map.aisle||UI.map.aisle==='ZA')?zonaAdminHTML('ZA',ms,cats):''}
-      <div class="lw-row">
-        <div class="lw-box lw-rampa">RAMPA 2</div>
-      </div>
-      ${(!UI.map.aisle||UI.map.aisle==='ZB')?zonaAdminHTML('ZB',ms,cats):''}
-      <div class="lw-row">
-        <div class="lw-box lw-rampa">RAMPA 3</div>
-      </div>
-    </aside>`:'';
-
-  const body=names.filter(n=>n!=='ZA'&&n!=='ZB'&&(!UI.map.aisle||UI.map.aisle===n)).map(p=>{
+  const renderAisle=p=>{
     const cols=AISLE_COLS[p]||S.maxCol;
     const XN=(p==='BJ')?4:0;
     let cells='';for(let x=1;x<=XN;x++)cells+=`<div class="cn hd" style="grid-column:${x}"></div>`;
@@ -954,9 +942,24 @@ function mapInner(names,A){
     const n=(A[p]||[]).filter(code=>+code.split('.')[1]<=cols).length;
     const aisleLabel=p.startsWith('B')&&p.length===2?p.slice(1):p;
     return `<div class="aisle"><h3><span class="aisle-tag">${esc(aisleLabel)}</span> Pasillo ${p} <small>${nf.format(n)} ubicaciones</small></h3><div class="agrid" style="--cols:${cols+XN}${XN?'':';margin-left:calc(var(--cs) * 4)'}">${cells}${zonaIQBF?'<div class="zona-box" aria-hidden="true"></div>':''}${p==='BJ'?zonaDispHTML():''}</div></div>`
+  };
+  const f=UI.map.aisle;
+  const GROUPS=[{k:'ENT',a:['BA','BB']},{k:'R1',a:['BC']},{k:'ZA',a:['BD','BE']},{k:'R2',a:['BF','BG']},{k:'ZB',a:['BH','BI']},{k:'R3',a:['BJ']}];
+  const used=new Set();GROUPS.forEach(g=>g.a.forEach(x=>used.add(x)));
+  const extra=names.filter(n=>n!=='ZA'&&n!=='ZB'&&!used.has(n));if(extra.length)GROUPS.push({k:'',a:extra});
+  const leftSlot=k=>{
+    if(k==='ENT')return `<div class="lw-slot"><div class="lw-box lw-entrada">ENTRADA A<br>ALMACÉN</div><div class="lw-lines"><i></i></div></div>`;
+    if(k==='R1'||k==='R2'||k==='R3')return `<div class="lw-slot"><div class="lw-box lw-rampa">RAMPA ${k[1]}</div><div class="lw-frame"></div></div>`;
+    if(k==='ZA'||k==='ZB')return `<div class="lw-slot lw-slot-z">${zonaAdminHTML(k,ms,cats)}</div>`;
+    return `<div class="lw-slot lw-slot-empty"></div>`;
+  };
+  const rows=GROUPS.map(g=>{
+    const show=g.a.filter(n=>names.includes(n)&&(!f||f===n));
+    const leftOn=!f||f===g.k||show.length>0;
+    if(!show.length&&!(f&&f===g.k))return '';
+    return `<div class="mrow">${leftOn?leftSlot(g.k):leftSlot('')}<div class="mgroup">${show.map(renderAisle).join('')}</div></div>`;
   }).join('');
-
-  return `<div class="map-split">${leftHTML}<div class="mapwrap">${body}</div></div>`;
+  return `<div class="mapwrap" style="width:max-content">${rows}</div>`;
 }
 
 function zonaAdminHTML(pf,ms,cats){
@@ -981,19 +984,17 @@ function zonaAdminHTML(pf,ms,cats){
     }
   });
   const nm=pf==='ZA'?'ZONA ADMINISTRATIVA 1':'ZONA ADMINISTRATIVA 2';
-  return `<div class="lw-row">
-    <div class="lw-zone" title="${nm} (${codes.length} ubicaciones)">
+  return `<div class="lw-zone" title="${nm} (${codes.length} ubicaciones)">
       <div class="lw-vlabel">${nm}</div>
       <div class="lw-zgrid" style="--cols:${W}">${cells}</div>
-    </div>
-  </div>`;
+    </div>`;
 }
 function zCodes(){
   const L=[];
   for(let c=1;c<=8;c++){
     const k=pad2(c);
     if(c<=6){L.push({code:'ZZ.'+k+'.05',col:c,row:'1 / 4',top:1});for(let lv=4;lv>=1;lv--)L.push({code:'ZZ.'+k+'.'+pad2(lv),col:c,row:String(8-lv),base:lv===1})}
-    else{L.push({code:'ZZ.'+k+'.07',col:c,row:'1',top:1},{code:'ZZ.'+k+'.06',col:c,row:'2'},{code:'ZZ.'+k+'.05',col:c,row:'3'},{code:'ZZ.'+k+'.04',col:c,row:'4'},{code:'ZZ.'+k+'.03',col:c,row:'5'},{code:'ZZ.'+k+'.01',col:c,row:'6 / span 2',base:true})}
+    else{L.push({code:'ZZ.'+k+'.06',col:c,row:'1',top:1},{code:'ZZ.'+k+'.05',col:c,row:'2'},{code:'ZZ.'+k+'.04',col:c,row:'3'},{code:'ZZ.'+k+'.03',col:c,row:'4'},{code:'ZZ.'+k+'.02',col:c,row:'5'},{code:'ZZ.'+k+'.01',col:c,row:'6 / span 2',base:true})}
   }
   return L;
 }
@@ -1120,7 +1121,7 @@ function bindMov(){
 
 UI.stock={q:'',sel:''};
 UI.a={from:'',to:'',tipo:'consumo'};
-UI.lib={aisle:'',lv:'',kind:'',limit:300,conf:false};
+UI.lib={aisle:'',zona:'',lv:'',kind:'',limit:300,conf:false};
 
 const MESES=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
 function monthLabel(k){const p=k.split('-');return MESES[+p[1]-1]+' '+p[0].slice(2)}
@@ -1217,16 +1218,34 @@ function bindStock(){
   $('#sclear').addEventListener('click',()=>{UI.stock.q='';UI.stock.sel='';render()});
 }
 
-function libresRows(){return S.cells.map(c=>{const p=c[0].split('.');return {code:c[0],cat:c[1],pas:p[0],col:+p[1],lv:+p[2],libre:CATS_LIBRES.includes(c[1])}})}
+const ZONAS=['Almacén Interior','Tránsito Puente','Tránsito Zona Administrativa 1','Tránsito Zona Administrativa 2','Rack de Dispensación'];
+function zonaDe(code){
+  const pf=code.slice(0,2);
+  if(pf==='XX')return ZONAS[1];if(pf==='ZA')return ZONAS[2];if(pf==='ZB')return ZONAS[3];if(pf==='ZZ')return ZONAS[4];
+  return ZONAS[0];
+}
+const LVMAX=6;
+function libresRows(){
+  const codes=S.cells.map(c=>c[0]).concat(['XX.01.01','XX.02.01','XX.03.01','XX.04.01'],zaCodes('ZA'),zaCodes('ZB'),zCodes().map(z=>z.code));
+  const seen=new Set();const out=[];
+  codes.forEach(code=>{if(seen.has(code))return;seen.add(code);
+    const cat=S.cellMap[code];if(cat==null)return;
+    const p=code.split('.');
+    out.push({code,cat,zona:zonaDe(code),pas:p[0],col:+p[1],lv:+p[2],libre:CATS_LIBRES.includes(cat)})});
+  return out;
+}
+const zIdx=r=>ZONAS.indexOf(r.zona);
+const ordR=(a,b)=>zIdx(a)-zIdx(b)||a.pas.localeCompare(b.pas)||a.col-b.col||a.lv-b.lv;
 function libresData(){
-  const all=libresRows();const pas=[...new Set(all.map(r=>r.pas))].sort();
-  const by={};pas.forEach(p=>by[p]={t:0,l:0,lv:[0,0,0,0,0,0]});
-  all.forEach(r=>{const o=by[r.pas];o.t++;if(r.libre){o.l++;if(r.lv>=1&&r.lv<=5)o.lv[r.lv]++}});
+  const all=libresRows();const pas=[...new Set(all.map(r=>r.pas))].sort((a,b)=>zIdx(all.find(r=>r.pas===a))-zIdx(all.find(r=>r.pas===b))||a.localeCompare(b));
+  const mk=()=>({t:0,l:0,lv:new Array(LVMAX+1).fill(0)});
+  const by={};pas.forEach(p=>{by[p]=mk();by[p].zona=all.find(r=>r.pas===p).zona});
+  const zonas=ZONAS.filter(z=>all.some(r=>r.zona===z));const byZ={};zonas.forEach(z=>byZ[z]=mk());
+  all.forEach(r=>{[by[r.pas],byZ[r.zona]].forEach(o=>{o.t++;if(r.libre){o.l++;if(r.lv>=1&&r.lv<=LVMAX)o.lv[r.lv]++}})});
   const f=UI.lib;
-  const list=all.filter(r=>r.libre&&(!f.aisle||r.pas===f.aisle)&&(!f.lv||r.lv===+f.lv)&&(!f.kind||r.cat===f.kind))
-    .sort((a,b)=>a.pas.localeCompare(b.pas)||a.col-b.col||a.lv-b.lv);
-  const conf=all.filter(r=>r.libre&&S.maestro[r.code]).sort((a,b)=>a.pas.localeCompare(b.pas)||a.col-b.col||a.lv-b.lv);
-  return {all,pas,by,list,conf};
+  const list=all.filter(r=>r.libre&&(!f.zona||r.zona===f.zona)&&(!f.aisle||r.pas===f.aisle)&&(!f.lv||r.lv===+f.lv)&&(!f.kind||r.cat===f.kind)).sort(ordR);
+  const conf=all.filter(r=>r.libre&&S.maestro[r.code]).sort(ordR);
+  return {all,pas,by,zonas,byZ,list,conf};
 }
 function confRows(d){
   const out=[];
@@ -1237,27 +1256,34 @@ function confRows(d){
 const CONF_ACCION='Pinta la celda en el LAYOUT con la categoría del material (ej. Materia Prima) o, si ya no hay material, borra esa línea en MAESTRO. Luego pulsa «Actualizar desde nube».';
 function libresExportSheets(){
   const d=libresData();
-  return [{name:'Ubicaciones libres',rows:d.list.map(r=>({'Ubicación':r.code,'Pasillo':r.pas,'Columna':r.col,'Nivel':r.lv,'Tipo':catInfo(r.cat).n,'Aviso':S.maestro[r.code]?'Tiene material en MAESTRO':''}))},
-    {name:'Resumen por pasillo',rows:d.pas.map(p=>{const o=d.by[p];return {'Pasillo':p,'Total':o.t,'Ocupadas':o.t-o.l,'Libres':o.l,'% ocupación':o.t?+((o.t-o.l)/o.t*100).toFixed(1):0,'Libres N1':o.lv[1],'Libres N2':o.lv[2],'Libres N3':o.lv[3],'Libres N4':o.lv[4],'Libres N5':o.lv[5]}})}];
+  return [{name:'Ubicaciones libres',rows:d.list.map(r=>({'Ubicación':r.code,'Zona':r.zona,'Pasillo':r.pas,'Columna':r.col,'Nivel':r.lv,'Tipo':catInfo(r.cat).n,'Aviso':S.maestro[r.code]?'Tiene material en MAESTRO':''}))},
+    {name:'Resumen por zona',rows:d.zonas.map(z=>{const o=d.byZ[z];return {'Zona':z,'Total':o.t,'Ocupadas':o.t-o.l,'Libres':o.l,'% ocupación':o.t?+((o.t-o.l)/o.t*100).toFixed(1):0}})},
+    {name:'Resumen por pasillo',rows:d.pas.map(p=>{const o=d.by[p];return {'Zona':o.zona,'Pasillo':p,'Total':o.t,'Ocupadas':o.t-o.l,'Libres':o.l,'% ocupación':o.t?+((o.t-o.l)/o.t*100).toFixed(1):0,'Libres N1':o.lv[1],'Libres N2':o.lv[2],'Libres N3':o.lv[3],'Libres N4':o.lv[4],'Libres N5':o.lv[5],'Libres N6':o.lv[6]}})}];
 }
 function libresPageHTML(){
   const d=libresData();
   if(!d.all.length)return vacio('El plano todavía no tiene ubicaciones cargadas.');
-  const f=UI.lib;const tot=d.pas.reduce((a,p)=>({t:a.t+d.by[p].t,l:a.l+d.by[p].l,lv:a.lv.map((v,i)=>v+d.by[p].lv[i])}),{t:0,l:0,lv:[0,0,0,0,0,0]});
+  const f=UI.lib;const tot=d.pas.reduce((a,p)=>({t:a.t+d.by[p].t,l:a.l+d.by[p].l,lv:a.lv.map((v,i)=>v+d.by[p].lv[i])}),{t:0,l:0,lv:new Array(LVMAX+1).fill(0)});
   const conMat=d.conf.length;const cr=confRows(d);
   const kinds=CATS_LIBRES.filter(k=>d.all.some(r=>r.cat===k));
   const pc=(l,t)=>t?nf1.format((t-l)/t*100)+'%':'—';
   return `<div class="kcards">
     ${kcardSimple('Ubicaciones libres',nf.format(tot.l),'de '+nf.format(tot.t)+' en el plano','up')}
     ${kcardSimple('Ocupación',pc(tot.l,tot.t),nf.format(tot.t-tot.l)+' ocupadas','wn')}
-    ${kcardSimple('Libres en la lista',nf.format(d.list.length),(f.aisle||f.lv||f.kind)?'con los filtros aplicados':'sin filtros','vi')}</div>
+    ${kcardSimple('Libres en la lista',nf.format(d.list.length),(f.aisle||f.zona||f.lv||f.kind)?'con los filtros aplicados':'sin filtros','vi')}</div>
+   <section class="card" style="margin-bottom:16px"><h2>Libres por zona</h2>
+    <div class="tablewrap" style="max-height:none"><table><thead><tr><th>Zona</th><th class="num">Total</th><th class="num">Ocupadas</th><th class="num">Libres</th><th class="num">% ocupación</th></tr></thead><tbody>
+    ${d.zonas.map(z=>{const o=d.byZ[z];return `<tr class="${f.zona===z?'sel-row':''}"><td><button class="link" data-libzona="${esc(z)}">${esc(z)}</button></td><td class="num">${nf.format(o.t)}</td><td class="num">${nf.format(o.t-o.l)}</td><td class="num" style="font-weight:700;color:var(--good)">${nf.format(o.l)}</td><td class="num">${pc(o.l,o.t)}</td></tr>`}).join('')}
+    <tr><td><b>Total</b></td><td class="num"><b>${nf.format(tot.t)}</b></td><td class="num"><b>${nf.format(tot.t-tot.l)}</b></td><td class="num"><b>${nf.format(tot.l)}</b></td><td class="num"><b>${pc(tot.l,tot.t)}</b></td></tr></tbody></table></div>
+    <p class="note" style="margin:10px 0 0">Haz clic en una zona para filtrar la lista de abajo.</p></section>
    <section class="card" style="margin-bottom:16px"><h2>Libres por pasillo y nivel</h2>
-    <div class="tablewrap" style="max-height:none"><table><thead><tr><th>Pasillo</th><th class="num">Total</th><th class="num">Ocupadas</th><th class="num">Libres</th><th class="num">% ocupación</th><th class="num">Libres N1</th><th class="num">N2</th><th class="num">N3</th><th class="num">N4</th><th class="num">N5</th></tr></thead><tbody>
-    ${d.pas.map(p=>{const o=d.by[p];return `<tr class="${f.aisle===p?'sel-row':''}"><td><button class="link mono" data-libaisle="${esc(p)}">${esc(p)}</button></td><td class="num">${nf.format(o.t)}</td><td class="num">${nf.format(o.t-o.l)}</td><td class="num" style="font-weight:700;color:var(--good)">${nf.format(o.l)}</td><td class="num">${pc(o.l,o.t)}</td>${[1,2,3,4,5].map(n=>`<td class="num">${nf.format(o.lv[n])}</td>`).join('')}</tr>`}).join('')}
-    <tr><td><b>Total</b></td><td class="num"><b>${nf.format(tot.t)}</b></td><td class="num"><b>${nf.format(tot.t-tot.l)}</b></td><td class="num"><b>${nf.format(tot.l)}</b></td><td class="num"><b>${pc(tot.l,tot.t)}</b></td>${[1,2,3,4,5].map(n=>`<td class="num"><b>${nf.format(tot.lv[n])}</b></td>`).join('')}</tr></tbody></table></div>
-    <p class="note" style="margin:10px 0 0">Libre = celda del plano marcada como «Ubicación vacía» o «Ubicaciones ganadas». Haz clic en un pasillo para filtrar la lista de abajo.</p></section>
-   <div class="filters"><label>Pasillo<select id="lpas"><option value="">Todos</option>${d.pas.map(p=>`<option ${f.aisle===p?'selected':''}>${esc(p)}</option>`).join('')}</select></label>
-    <label>Nivel<select id="llv"><option value="">Todos</option>${[1,2,3,4,5].map(n=>`<option value="${n}" ${+f.lv===n?'selected':''}>Nivel ${n}</option>`).join('')}</select></label>
+    <div class="tablewrap" style="max-height:none"><table><thead><tr><th>Zona</th><th>Pasillo</th><th class="num">Total</th><th class="num">Ocupadas</th><th class="num">Libres</th><th class="num">% ocupación</th><th class="num">Libres N1</th><th class="num">N2</th><th class="num">N3</th><th class="num">N4</th><th class="num">N5</th><th class="num">N6</th></tr></thead><tbody>
+    ${d.pas.map(p=>{const o=d.by[p];return `<tr class="${f.aisle===p?'sel-row':''}"><td>${esc(o.zona)}</td><td><button class="link mono" data-libaisle="${esc(p)}">${esc(p)}</button></td><td class="num">${nf.format(o.t)}</td><td class="num">${nf.format(o.t-o.l)}</td><td class="num" style="font-weight:700;color:var(--good)">${nf.format(o.l)}</td><td class="num">${pc(o.l,o.t)}</td>${[1,2,3,4,5,6].map(n=>`<td class="num">${nf.format(o.lv[n])}</td>`).join('')}</tr>`}).join('')}
+    <tr><td><b>Total</b></td><td></td><td class="num"><b>${nf.format(tot.t)}</b></td><td class="num"><b>${nf.format(tot.t-tot.l)}</b></td><td class="num"><b>${nf.format(tot.l)}</b></td><td class="num"><b>${pc(tot.l,tot.t)}</b></td>${[1,2,3,4,5,6].map(n=>`<td class="num"><b>${nf.format(tot.lv[n])}</b></td>`).join('')}</tr></tbody></table></div>
+    <p class="note" style="margin:10px 0 0">N6 solo existe en el Rack de Dispensación (columnas 07 y 08). Libre = celda del plano marcada como «Ubicación vacía» o «Ubicaciones ganadas». Haz clic en un pasillo para filtrar la lista de abajo.</p></section>
+   <div class="filters"><label>Zona<select id="lzona"><option value="">Todas</option>${d.zonas.map(z=>`<option ${f.zona===z?'selected':''}>${esc(z)}</option>`).join('')}</select></label>
+    <label>Pasillo<select id="lpas"><option value="">Todos</option>${d.pas.filter(p=>!f.zona||d.by[p].zona===f.zona).map(p=>`<option ${f.aisle===p?'selected':''}>${esc(p)}</option>`).join('')}</select></label>
+    <label>Nivel<select id="llv"><option value="">Todos</option>${[1,2,3,4,5,6].map(n=>`<option value="${n}" ${+f.lv===n?'selected':''}>Nivel ${n}</option>`).join('')}</select></label>
     <label>Tipo<select id="lkind"><option value="">Todas</option>${kinds.map(k=>`<option value="${esc(k)}" ${f.kind===k?'selected':''}>${esc(catInfo(k).n)}</option>`).join('')}</select></label>
     <button class="btn ghost sm" id="lclear">Limpiar filtros</button><button class="btn sm" data-exp="libres">Descargar Excel</button></div>
    ${conMat?`<div class="card" style="margin:0 0 12px;border-color:var(--warn)">
@@ -1268,17 +1294,18 @@ function libresPageHTML(){
       ${cr.map(r=>`<tr><td><button class="link mono" data-goto-loc="${esc(r.code)}">${esc(r.code)}</button></td><td>${esc(r.plano)}</td><td class="desc"><button class="link mono" data-stock-mat="${esc(r.mat)}" data-gostock="1">${esc(r.mat)}</button> ${esc(r.nom)}</td><td class="mono">${esc(r.lote)}</td><td class="num">${fmt(r.cant)} ${esc(r.umb)}</td><td>${fmtDate(r.venc)}</td></tr>`).join('')}</tbody></table></div>
       <p class="note" style="margin:10px 0 8px"><b>Qué hacer:</b> ${esc(CONF_ACCION)} Esta página solo lee tu Excel, por eso la corrección se hace allí.</p>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost sm" id="confcopy">Copiar lista</button><button class="btn sm" data-exp="libconf">Descargar Excel</button></div>`:''}</div>`:''}
-   ${d.list.length?`<div class="tablewrap"><table><thead><tr><th>Ubicación</th><th>Pasillo</th><th class="num">Columna</th><th class="num">Nivel</th><th>Tipo</th><th>Aviso</th></tr></thead><tbody>
-    ${d.list.slice(0,f.limit).map(r=>`<tr><td><button class="link mono" data-goto-loc="${esc(r.code)}">${esc(r.code)}</button></td><td>${esc(r.pas)}</td><td class="num">${r.col}</td><td class="num">${r.lv}</td><td>${esc(catInfo(r.cat).n)}</td><td>${S.maestro[r.code]?'<span class="pill warn">Tiene material en MAESTRO</span>':''}</td></tr>`).join('')}</tbody></table></div>
+   ${d.list.length?`<div class="tablewrap"><table><thead><tr><th>Ubicación</th><th>Zona</th><th>Pasillo</th><th class="num">Columna</th><th class="num">Nivel</th><th>Tipo</th><th>Aviso</th></tr></thead><tbody>
+    ${d.list.slice(0,f.limit).map(r=>`<tr><td><button class="link mono" data-goto-loc="${esc(r.code)}">${esc(r.code)}</button></td><td>${esc(r.zona)}</td><td>${esc(r.pas)}</td><td class="num">${r.col}</td><td class="num">${r.lv}</td><td>${esc(catInfo(r.cat).n)}</td><td>${S.maestro[r.code]?'<span class="pill warn">Tiene material en MAESTRO</span>':''}</td></tr>`).join('')}</tbody></table></div>
     ${d.list.length>f.limit?`<p class="note">Mostrando ${nf.format(f.limit)} de ${nf.format(d.list.length)}. <button class="link" id="lmore">Mostrar más</button></p>`:''}`
     :vacio('No hay ubicaciones libres con esos filtros.')}`;
 }
 function bindLibres(){
   const upd=()=>{UI.lib.limit=300;render()};
   $('#lpas').addEventListener('change',e=>{UI.lib.aisle=e.target.value;upd()});
+  $('#lzona').addEventListener('change',e=>{UI.lib.zona=e.target.value;UI.lib.aisle='';upd()});
   $('#llv').addEventListener('change',e=>{UI.lib.lv=e.target.value;upd()});
   $('#lkind').addEventListener('change',e=>{UI.lib.kind=e.target.value;upd()});
-  $('#lclear').addEventListener('click',()=>{UI.lib={aisle:'',lv:'',kind:'',limit:300,conf:UI.lib.conf};render()});
+  $('#lclear').addEventListener('click',()=>{UI.lib={aisle:'',zona:'',lv:'',kind:'',limit:300,conf:UI.lib.conf};render()});
   const cc=$('#confcopy');if(cc)cc.addEventListener('click',()=>{
     const rows=confRows(libresData());
     const tsv=['Ubicación\tEn el plano\tMaterial\tNombre\tLote\tCantidad\tVence\tQué hacer'].concat(rows.map(r=>[r.code,r.plano,r.mat,r.nom,r.lote,r.cant+' '+r.umb,r.venc?fmtDate(r.venc):'',CONF_ACCION].join('\t'))).join('\n');
@@ -1406,6 +1433,7 @@ document.addEventListener('click',e=>{
   if(t.dataset.amat){UI.view='movimientos';UI.tab=UI.a.tipo;UI.f={from:UI.a.from,to:UI.a.to,q:t.dataset.amat,user:'',um:''};UI.sort={k:'fecha',dir:-1};UI.limit=150;render();window.scrollTo(0,0);return}
   if(t.dataset.libconf){UI.lib.conf=!UI.lib.conf;render();return}
   if(t.dataset.libaisle!==undefined){UI.lib.aisle=t.dataset.libaisle;UI.lib.limit=300;render();return}
+  if(t.dataset.libzona!==undefined){UI.lib.zona=t.dataset.libzona;UI.lib.aisle='';UI.lib.limit=300;render();return}
   if(t.dataset.q){UI.f.q=t.dataset.q;UI.limit=150;render();return}
   if(t.dataset.tab){UI.tab=t.dataset.tab;UI.f.um='';UI.sort={k:'fecha',dir:-1};UI.limit=150;render();return}
   if(t.dataset.sort){UI.sort=UI.sort.k===t.dataset.sort?{k:t.dataset.sort,dir:-UI.sort.dir}:{k:t.dataset.sort,dir:1};render();return}
