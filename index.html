@@ -1225,6 +1225,7 @@ function zonaDe(code){
   return ZONAS[0];
 }
 const LVMAX=6;
+const ZONA_N6=ZONAS[4]; // única zona con nivel 6
 function libresRows(){
   const codes=S.cells.map(c=>c[0]).concat(['XX.01.01','XX.02.01','XX.03.01','XX.04.01'],zaCodes('ZA'),zaCodes('ZB'),zCodes().map(z=>z.code));
   const seen=new Set();const out=[];
@@ -1236,6 +1237,7 @@ function libresRows(){
 }
 const zIdx=r=>ZONAS.indexOf(r.zona);
 const ordR=(a,b)=>zIdx(a)-zIdx(b)||a.pas.localeCompare(b.pas)||a.col-b.col||a.lv-b.lv;
+const hayN6=(f,d)=>(!f.zona||f.zona===ZONA_N6)&&(!f.aisle||!d.by[f.aisle]||d.by[f.aisle].zona===ZONA_N6);
 function libresData(){
   const all=libresRows();const pas=[...new Set(all.map(r=>r.pas))].sort((a,b)=>zIdx(all.find(r=>r.pas===a))-zIdx(all.find(r=>r.pas===b))||a.localeCompare(b));
   const mk=()=>({t:0,l:0,lv:new Array(LVMAX+1).fill(0)});
@@ -1243,6 +1245,7 @@ function libresData(){
   const zonas=ZONAS.filter(z=>all.some(r=>r.zona===z));const byZ={};zonas.forEach(z=>byZ[z]=mk());
   all.forEach(r=>{[by[r.pas],byZ[r.zona]].forEach(o=>{o.t++;if(r.libre){o.l++;if(r.lv>=1&&r.lv<=LVMAX)o.lv[r.lv]++}})});
   const f=UI.lib;
+  if(+f.lv===6&&!hayN6(f,{by}))f.lv='';
   const list=all.filter(r=>r.libre&&(!f.zona||r.zona===f.zona)&&(!f.aisle||r.pas===f.aisle)&&(!f.lv||r.lv===+f.lv)&&(!f.kind||r.cat===f.kind)).sort(ordR);
   const conf=all.filter(r=>r.libre&&S.maestro[r.code]).sort(ordR);
   return {all,pas,by,zonas,byZ,list,conf};
@@ -1258,7 +1261,7 @@ function libresExportSheets(){
   const d=libresData();
   return [{name:'Ubicaciones libres',rows:d.list.map(r=>({'Ubicación':r.code,'Zona':r.zona,'Pasillo':r.pas,'Columna':r.col,'Nivel':r.lv,'Tipo':catInfo(r.cat).n,'Aviso':S.maestro[r.code]?'Tiene material en MAESTRO':''}))},
     {name:'Resumen por zona',rows:d.zonas.map(z=>{const o=d.byZ[z];return {'Zona':z,'Total':o.t,'Ocupadas':o.t-o.l,'Libres':o.l,'% ocupación':o.t?+((o.t-o.l)/o.t*100).toFixed(1):0}})},
-    {name:'Resumen por pasillo',rows:d.pas.map(p=>{const o=d.by[p];return {'Zona':o.zona,'Pasillo':p,'Total':o.t,'Ocupadas':o.t-o.l,'Libres':o.l,'% ocupación':o.t?+((o.t-o.l)/o.t*100).toFixed(1):0,'Libres N1':o.lv[1],'Libres N2':o.lv[2],'Libres N3':o.lv[3],'Libres N4':o.lv[4],'Libres N5':o.lv[5],'Libres N6':o.lv[6]}})}];
+    {name:'Resumen por pasillo',rows:d.pas.map(p=>{const o=d.by[p];return {'Zona':o.zona,'Pasillo':p,'Total':o.t,'Ocupadas':o.t-o.l,'Libres':o.l,'% ocupación':o.t?+((o.t-o.l)/o.t*100).toFixed(1):0,'Libres N1':o.lv[1],'Libres N2':o.lv[2],'Libres N3':o.lv[3],'Libres N4':o.lv[4],'Libres N5':o.lv[5],'Libres N6':o.zona===ZONA_N6?o.lv[6]:''}})}];
 }
 function libresPageHTML(){
   const d=libresData();
@@ -1278,12 +1281,12 @@ function libresPageHTML(){
     <p class="note" style="margin:10px 0 0">Haz clic en una zona para filtrar la lista de abajo.</p></section>
    <section class="card" style="margin-bottom:16px"><h2>Libres por pasillo y nivel</h2>
     <div class="tablewrap" style="max-height:none"><table><thead><tr><th>Zona</th><th>Pasillo</th><th class="num">Total</th><th class="num">Ocupadas</th><th class="num">Libres</th><th class="num">% ocupación</th><th class="num">Libres N1</th><th class="num">N2</th><th class="num">N3</th><th class="num">N4</th><th class="num">N5</th><th class="num">N6</th></tr></thead><tbody>
-    ${d.pas.map(p=>{const o=d.by[p];return `<tr class="${f.aisle===p?'sel-row':''}"><td>${esc(o.zona)}</td><td><button class="link mono" data-libaisle="${esc(p)}">${esc(p)}</button></td><td class="num">${nf.format(o.t)}</td><td class="num">${nf.format(o.t-o.l)}</td><td class="num" style="font-weight:700;color:var(--good)">${nf.format(o.l)}</td><td class="num">${pc(o.l,o.t)}</td>${[1,2,3,4,5,6].map(n=>`<td class="num">${nf.format(o.lv[n])}</td>`).join('')}</tr>`}).join('')}
+    ${d.pas.map(p=>{const o=d.by[p];return `<tr class="${f.aisle===p?'sel-row':''}"><td>${esc(o.zona)}</td><td><button class="link mono" data-libaisle="${esc(p)}">${esc(p)}</button></td><td class="num">${nf.format(o.t)}</td><td class="num">${nf.format(o.t-o.l)}</td><td class="num" style="font-weight:700;color:var(--good)">${nf.format(o.l)}</td><td class="num">${pc(o.l,o.t)}</td>${[1,2,3,4,5,6].map(n=>`<td class="num">${n===6&&o.zona!==ZONA_N6?'—':nf.format(o.lv[n])}</td>`).join('')}</tr>`}).join('')}
     <tr><td><b>Total</b></td><td></td><td class="num"><b>${nf.format(tot.t)}</b></td><td class="num"><b>${nf.format(tot.t-tot.l)}</b></td><td class="num"><b>${nf.format(tot.l)}</b></td><td class="num"><b>${pc(tot.l,tot.t)}</b></td>${[1,2,3,4,5,6].map(n=>`<td class="num"><b>${nf.format(tot.lv[n])}</b></td>`).join('')}</tr></tbody></table></div>
     <p class="note" style="margin:10px 0 0">N6 solo existe en el Rack de Dispensación (columnas 07 y 08). Libre = celda del plano marcada como «Ubicación vacía» o «Ubicaciones ganadas». Haz clic en un pasillo para filtrar la lista de abajo.</p></section>
    <div class="filters"><label>Zona<select id="lzona"><option value="">Todas</option>${d.zonas.map(z=>`<option ${f.zona===z?'selected':''}>${esc(z)}</option>`).join('')}</select></label>
     <label>Pasillo<select id="lpas"><option value="">Todos</option>${d.pas.filter(p=>!f.zona||d.by[p].zona===f.zona).map(p=>`<option ${f.aisle===p?'selected':''}>${esc(p)}</option>`).join('')}</select></label>
-    <label>Nivel<select id="llv"><option value="">Todos</option>${[1,2,3,4,5,6].map(n=>`<option value="${n}" ${+f.lv===n?'selected':''}>Nivel ${n}</option>`).join('')}</select></label>
+    <label>Nivel<select id="llv"><option value="">Todos</option>${(hayN6(f,d)?[1,2,3,4,5,6]:[1,2,3,4,5]).map(n=>`<option value="${n}" ${+f.lv===n?'selected':''}>Nivel ${n}</option>`).join('')}</select></label>
     <label>Tipo<select id="lkind"><option value="">Todas</option>${kinds.map(k=>`<option value="${esc(k)}" ${f.kind===k?'selected':''}>${esc(catInfo(k).n)}</option>`).join('')}</select></label>
     <button class="btn ghost sm" id="lclear">Limpiar filtros</button><button class="btn sm" data-exp="libres">Descargar Excel</button></div>
    ${conMat?`<div class="card" style="margin:0 0 12px;border-color:var(--warn)">
