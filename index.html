@@ -518,7 +518,7 @@ const CATS=[
 ];
 const CAT_BY_KEY={};CATS.forEach(c=>CAT_BY_KEY[c.k]=c);
 const CATS_LIBRES=['vacia','ubicaciones ganadas'];
-const LS_KEY='panel-almacen-1811.v2';
+const LS_KEY='panel-almacen-1811.v3';
 const VALID_VIEWS=['resumen','mapa','stock','libres','analisis','movimientos'];
 
 const $=s=>document.querySelector(s);
@@ -594,6 +594,8 @@ function parseWorkbook(wb,fileName){
     let maxCol=0;for(let c=firstCol;c<=firstCol+80;c++){if(typeof cellV(wl,1,c)==='number')maxCol=c}
     if(!maxCol)maxCol=firstCol+42;data.maxCol=maxCol-firstCol+1;
     const {r2}=rangeOf(wl);const lastRow=Math.min(r2,130);
+    const seenCode=new Set();
+    const ZZ_GC1=38,ZZ_GC2=45,ZZ_ROW1=64;
     let labCol=2,best=0;
     for(let c=1;c<firstCol;c++){let n=0;for(let r=2;r<=lastRow;r++){const v=cellV(wl,r,c);if(typeof v==='string'&&/^[A-J]$/.test(v.trim()))n++}if(n>best){best=n;labCol=c}}
     for(let r=2;r<=lastRow;r++){
@@ -601,10 +603,16 @@ function parseWorkbook(wb,fileName){
       if(typeof lab==='string'&&/^[A-Z]$/.test(lab.trim())){
         const p='B'+lab.trim();
         for(let k=0;k<5;k++)for(let c=firstCol;c<=maxCol;c++){
+          // El rack de dispensación (ZZ) ocupa las columnas 38-45 de la cuadrícula, filas >= 64.
+          // Esas celdas se leen más abajo como ZZ.xx.xx; aquí NO deben contarse como pasillo BJ.
+          const gc=c-firstCol+1;
+          if(gc>=ZZ_GC1&&gc<=ZZ_GC2&&(r+k)>=ZZ_ROW1)continue;
           const v=cellV(wl,r+k,c);
           if(typeof v==='string'&&v.trim()){
             const key=norm(v);const cat=CAT_BY_KEY[key]?key:(key.startsWith('ubicacion vacia')?'vacia':'otro:'+v.trim());
-            data.cells.push([p+'.'+pad2(c-firstCol+1)+'.'+pad2(5-k),cat==='ubicacion vacia'?'vacia':cat]);
+            const code=p+'.'+pad2(c-firstCol+1)+'.'+pad2(5-k);
+            if(seenCode.has(code))continue;seenCode.add(code);
+            data.cells.push([code,cat==='ubicacion vacia'?'vacia':cat]);
           }
         }
       }
@@ -641,7 +649,7 @@ function parseWorkbook(wb,fileName){
     const iLote=h.lastIndexOf('lote');
     const iVen=h.findIndex(x=>x.includes('vencimiento'));
     const iCant=20;
-    const iObs=h.findIndex(x=>x==='obs');
+    const iObs=h.findIndex(x=>x==='obs'||x.includes('observac'));
     rows.slice(1).forEach(r=>{const loc=str(r[0]).toUpperCase();if(!loc)return;data.maestroTotal++;
       const m=iMat>=0?str(r[iMat]):'';
       if(m){
@@ -677,6 +685,10 @@ function restore(){
 function prepare(){
   if(!S)return;
   S.cells=Array.isArray(S.cells)?S.cells:[];
+  {const seen=new Set();
+   S.cells=S.cells.filter(c=>{if(!Array.isArray(c)||!c[0])return false;const k=c[0];
+     if(/^(XX|ZZ|ZA|ZB)\./.test(k)||seen.has(k))return false;seen.add(k);return true});
+   if(Array.isArray(S.xz)){const sx=new Set();S.xz=S.xz.filter(c=>{if(!Array.isArray(c)||!c[0]||sx.has(c[0]))return false;sx.add(c[0]);return true})}}
   S.mov=Array.isArray(S.mov)?S.mov:[];
   S.mats=S.mats&&typeof S.mats==='object'?S.mats:{};
   S.maestro=S.maestro&&typeof S.maestro==='object'?S.maestro:{};
@@ -868,7 +880,7 @@ function topHTML(){
 }
 
 function zaCodes(pf){return Object.keys(S.xzMap||{}).filter(k=>k.startsWith(pf+'.')).sort()}
-function xCells(){return ['XX.01.01','XX.02.01','XX.03.01','XX.04.01'].map(k=>[k,S.cellMap[k]]).concat(zaCodes('ZA').concat(zaCodes('ZB')).map(k=>[k,S.cellMap[k]]))}
+function xCells(){return ['XX.01.01','XX.02.01','XX.03.01','XX.04.01'].map(k=>[k,S.cellMap[k]]).concat(zaCodes('ZA').concat(zaCodes('ZB'),zCodes().map(z=>z.code)).map(k=>[k,S.cellMap[k]]))}
 function aisleNames(A){const n=Object.keys(A).sort();['ZA','ZB'].forEach(z=>{if(zaCodes(z).length)n.push(z)});return n}
 function aisles(){const o={};S.cells.forEach(c=>{const p=c[0].slice(0,2);(o[p]||(o[p]=[])).push(c[0])});return o}
 function mapaHTML(){
