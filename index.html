@@ -539,6 +539,7 @@ const CATS=[
 const CAT_BY_KEY={};CATS.forEach(c=>CAT_BY_KEY[c.k]=c);
 const CATS_LIBRES=['vacia','ubicaciones ganadas'];
 const LS_KEY='panel-almacen-1811.v3';
+const APP_VERSION='v3.1 · 18/12/2026 · con QR';
 const VALID_VIEWS=['resumen','mapa','stock','libres','analisis','movimientos'];
 
 const $=s=>document.querySelector(s);
@@ -798,7 +799,7 @@ function render(){
   if(!S&&UI.view!=='resumen')UI.view='resumen';
   document.querySelectorAll('#side button').forEach(b=>{b.setAttribute('aria-selected',b.dataset.view===UI.view);b.disabled=!S&&b.dataset.view!=='resumen'});
   updateStatusPill();
-  $('#sidefoot').innerHTML=`<button class="btn ghost sm" id="btnsync">Actualizar desde nube</button>`+(S?`<button class="btn ghost sm" id="btnload">Cargar otro Excel</button><button class="btn ghost sm" id="btnclear">Borrar datos</button>`:`<button class="btn ghost sm" id="btnload">Cargar Excel local</button>`);
+  $('#sidefoot').innerHTML=`<button class="btn sm" id="btnqr" type="button">Escanear QR</button><button class="btn ghost sm" id="btnsync">Actualizar desde nube</button>`+(S?`<button class="btn ghost sm" id="btnload">Cargar otro Excel</button><button class="btn ghost sm" id="btnclear">Borrar datos</button>`:`<button class="btn ghost sm" id="btnload">Cargar Excel local</button>`)+`<div class="note" style="font-size:11px;text-align:center;margin-top:2px">${APP_VERSION}</div>`;
   const m=$('#main');
   if(!S){m.innerHTML=dropHTML();return}
   if(UI.view==='resumen')m.innerHTML=resumenHTML();
@@ -1682,6 +1683,26 @@ async function sbRegistrarMovimientoQR(payload){
   return res.json();
 }
 
+function friendlyErr(err){
+  const m = String(err && err.message || err);
+  if(/PGRST205|42P01|does not exist|Could not find the table/i.test(m)) return 'la tabla no existe en Supabase (créala con el SQL de configuración).';
+  if(/42501|row-level security|permission denied/i.test(m)) return 'Supabase bloqueó la operación (RLS): falta una política para el rol anon.';
+  if(/Failed to fetch|NetworkError|Load failed/i.test(m)) return 'sin conexión con Supabase (¿proyecto pausado o sin internet?).';
+  if(/Invalid API key|JWT|401/i.test(m)) return 'la clave de Supabase no es válida.';
+  return m;
+}
+
+async function probarConexion(){
+  setStatus('Probando conexión con Supabase…', '');
+  try{
+    const r = await fetch(`${SUPABASE_URL}/rest/v1/ubicaciones_estado?select=codigo&limit=1`, { headers: SB_HEADERS });
+    if(!r.ok) throw new Error(await r.text());
+    setStatus('Conectado a Supabase ✓. Listo para escanear o ingresar un código.', 'ok');
+  }catch(e){
+    setStatus('Supabase: ' + friendlyErr(e), 'err');
+  }
+}
+
 function setStatus(msg, kind){
   const el = document.getElementById('qrStatus');
   if(!el) return;
@@ -1714,6 +1735,8 @@ async function openQRModal(prefillCode){
   if(code){
     document.getElementById('qrCodigo').value = code;
     await consultarUbicacion(code);
+  }else{
+    probarConexion();
   }
 }
 
@@ -1742,8 +1765,21 @@ async function consultarUbicacion(code){
       setStatus('Ubicación ' + c + ' aún no existe en ubicaciones_estado; se creará al guardar.', '');
     }
   }catch(err){
-    setStatus('Error al consultar: ' + err.message, 'err');
+    setStatus('Error al consultar: ' + friendlyErr(err), 'err');
   }
+}
+
+let jsqrPromise = null;
+function loadJsQR(){
+  if(window.jsQR) return Promise.resolve(window.jsQR);
+  if(!jsqrPromise) jsqrPromise = new Promise((res, rej) => {
+    const sc = document.createElement('script');
+    sc.src = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';
+    sc.onload = () => res(window.jsQR);
+    sc.onerror = () => { jsqrPromise = null; rej(new Error('no se pudo cargar el lector QR')); };
+    document.head.appendChild(sc);
+  });
+  return jsqrPromise;
 }
 
 async function startCam(){
@@ -1751,6 +1787,11 @@ async function startCam(){
     setStatus('Tu navegador no soporta cámara directa; usa lector QR externo o ingresa el código.', 'err');
     return;
   }
+  if(window.isSecureContext === false){
+    setStatus('La cámara solo funciona en HTTPS. Abre la página con https://.', 'err');
+    return;
+  }
+  if(stream) stopCam();
   try{
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
     const wrap = document.getElementById('qrVideoWrap');
@@ -1758,28 +1799,45 @@ async function startCam(){
     video.srcObject = stream;
     wrap.classList.add('active');
     await video.play();
-    const hasBD = ('BarcodeDetector' in window);
-    const detector = hasBD ? new BarcodeDetector({ formats: ['qr_code'] }) : null;
-    if(!hasBD){ setStatus('Cámara activa. Si no detecta QR automáticamente, escribe el código.', ''); return; }
+    let detector = null, jsqr = null;
+    if('BarcodeDetector' in window){
+      try{ detector = new BarcodeDetector({ formats: ['qr_code'] }); }catch(e){}
+    }
+    if(!detector){
+      try{ jsqr = await loadJsQR(); }
+      catch(e){ setStatus('Cámara activa, pero no hay lector automático: escribe el código.', ''); return; }
+    }
+    setStatus('Apunta la cámara al código QR…', '');
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
     const tick = async () => {
       if(!stream) return;
+      let val = '';
       try{
-        const codes = await detector.detect(video);
-        if(codes && codes.length){
-          const val = String(codes[0].rawValue || '').trim().toUpperCase();
-          if(val){
-            document.getElementById('qrCodigo').value = val;
-            stopCam();
-            await consultarUbicacion(val);
-            return;
-          }
+        if(detector){
+          const codes = await detector.detect(video);
+          if(codes && codes.length) val = String(codes[0].rawValue || '').trim().toUpperCase();
+        }else if(video.videoWidth){
+          const w = Math.min(video.videoWidth, 640);
+          const h = Math.round(video.videoHeight * w / video.videoWidth);
+          canvas.width = w; canvas.height = h;
+          ctx.drawImage(video, 0, 0, w, h);
+          const img = ctx.getImageData(0, 0, w, h);
+          const r = jsqr(img.data, w, h, { inversionAttempts: 'dontInvert' });
+          if(r && r.data) val = String(r.data).trim().toUpperCase();
         }
       }catch(e){}
+      if(val){
+        document.getElementById('qrCodigo').value = val;
+        stopCam();
+        await consultarUbicacion(val);
+        return;
+      }
       rafId = requestAnimationFrame(tick);
     };
     rafId = requestAnimationFrame(tick);
   }catch(err){
-    setStatus('No se pudo abrir la cámara: ' + err.message, 'err');
+    setStatus('No se pudo abrir la cámara: ' + err.message + ' (revisa el permiso de cámara del navegador).', 'err');
   }
 }
 
@@ -1878,7 +1936,7 @@ document.getElementById('qrForm').addEventListener('submit', async function(e){
     });
     setStatus('Guardado correctamente en ubicaciones_estado y movimientos_historico.', 'ok');
   }catch(err){
-    setStatus('Error al guardar: ' + err.message, 'err');
+    setStatus('Error al guardar: ' + friendlyErr(err), 'err');
   }
 });
 
