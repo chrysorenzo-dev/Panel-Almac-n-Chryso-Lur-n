@@ -421,7 +421,7 @@ try{if(sessionStorage.getItem('almacen1811_session'))document.documentElement.cl
 <style id="qr-style">
 .qr-backdrop{position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,.58);display:none;align-items:center;justify-content:center;padding:16px}
 .qr-backdrop.open{display:flex}
-.qr-modal{width:100%;max-width:640px;max-height:92vh;overflow:auto;background:#fff;border:1px solid var(--line-strong);border-radius:14px;padding:20px;box-shadow:0 24px 60px rgba(15,23,42,.35)}
+.qr-modal{width:100%;max-width:860px;max-height:92vh;overflow:auto;background:#fff;border:1px solid var(--line-strong);border-radius:14px;padding:20px;box-shadow:0 24px 60px rgba(15,23,42,.35)}
 .qr-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
 .qr-head h3{margin:0;font-size:16px;font-weight:700}
 .qr-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
@@ -431,6 +431,11 @@ try{if(sessionStorage.getItem('almacen1811_session'))document.documentElement.cl
 .qr-video-wrap{position:relative;border-radius:10px;overflow:hidden;background:#0f172a;margin-bottom:12px;display:none}
 .qr-video-wrap.active{display:block}
 .qr-video-wrap video{width:100%;max-height:240px;object-fit:cover;display:block}
+.qr-levels-wrap{margin-top:12px;border:1px solid var(--line);border-radius:10px;overflow:auto;max-height:360px}
+.qr-levels-wrap table{font-size:12px}
+.qr-levels-wrap th{cursor:default}
+.qr-levels-wrap input,.qr-levels-wrap select{padding:5px 6px;font-size:12px;border-radius:6px;border:1px solid var(--line-strong);width:100%;min-width:70px;background:#fff}
+.qr-levels-wrap input[type=checkbox]{width:auto;min-width:0}
 .qr-status{margin-top:10px;font-size:12.5px;padding:8px 12px;border-radius:8px;background:var(--surface-2);border:1px solid var(--line)}
 .qr-status.ok{color:var(--good);border-color:#bbf7d0;background:#f0fdf4}
 .qr-status.err{color:var(--bad);border-color:#fecaca;background:#fef2f2}
@@ -539,7 +544,7 @@ const CATS=[
 const CAT_BY_KEY={};CATS.forEach(c=>CAT_BY_KEY[c.k]=c);
 const CATS_LIBRES=['vacia','ubicaciones ganadas'];
 const LS_KEY='panel-almacen-1811.v3';
-const APP_VERSION='v3.1 · 18/12/2026 · con QR';
+const APP_VERSION='v3.2 · QR por columna';
 const VALID_VIEWS=['resumen','mapa','stock','libres','analisis','movimientos'];
 
 const $=s=>document.querySelector(s);
@@ -1492,6 +1497,7 @@ document.addEventListener('visibilitychange',()=>{
 });
 
 const h0=location.hash.slice(1);if(VALID_VIEWS.includes(h0))UI.view=h0;
+window.__almacen={cat:k=>S&&S.cellMap?S.cellMap[k]:null,items:k=>S&&S.maestro?(S.maestro[k]||[]):[],mat:k=>S&&S.mats?(S.mats[k]||null):null};
 restore();
 render();
 syncFromSupabase(true);
@@ -1568,54 +1574,33 @@ document.addEventListener('click',function(e){
 <div class="qr-backdrop" id="qrModal" role="dialog" aria-modal="true" aria-labelledby="qrTitle">
   <div class="qr-modal">
     <div class="qr-head">
-      <h3 id="qrTitle">Escáner y Registro QR · Supabase</h3>
+      <h3 id="qrTitle">Escáner y Registro QR por Columna · Supabase</h3>
       <button class="btn ghost sm" type="button" id="qrClose">Cerrar</button>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
       <button class="btn sm" type="button" id="qrCamStart">Activar cámara QR</button>
       <button class="btn ghost sm" type="button" id="qrCamStop">Detener cámara</button>
-      <button class="btn ghost sm" type="button" id="qrFetchBtn">Consultar ubicación</button>
+      <button class="btn ghost sm" type="button" id="qrFetchBtn">Cargar columna / ubicación</button>
     </div>
     <div class="qr-video-wrap" id="qrVideoWrap"><video id="qrVideo" playsinline muted></video></div>
     <form id="qrForm">
       <div class="qr-grid">
-        <label>Código QR / Ubicación<input id="qrCodigo" name="codigo" required placeholder="Ej: BA.10.03 o ZZ.01.01"></label>
+        <label>Código QR (Columna ej. BA.01 o Celda BA.01.03)<input id="qrCodigo" name="codigo" required placeholder="Ej: BA.01 o BA.10.03" autocapitalize="characters" autocomplete="off"></label>
         <label>Tipo de evento<select id="qrEvento" name="tipo_evento">
+          <option value="CONTEO">CONTEO</option>
           <option value="INGRESO">INGRESO</option>
           <option value="SALIDA">SALIDA</option>
           <option value="TRASPASO">TRASPASO</option>
-          <option value="CONTEO">CONTEO</option>
           <option value="CONSULTA">CONSULTA</option>
         </select></label>
         <label>Ubicación destino (traspaso)<input id="qrDestino" name="ubicacion_destino" placeholder="Ej: BB.02.01"></label>
-        <label>Categoría plano<select id="qrCategoria" name="categoria">
-          <option value="vacia">Ubicación vacía</option>
-          <option value="materia prima">Materia Prima</option>
-          <option value="producto terminado">Producto Terminado</option>
-          <option value="productos sin rotacion">Productos sin rotación</option>
-          <option value="cilindros vacios">Cilindros vacíos</option>
-          <option value="materiales de i&d">Materiales de I&amp;D</option>
-          <option value="documentos">Documentos</option>
-          <option value="no estan en sistema">No están en sistema</option>
-          <option value="insumos para despacho">Insumos para despacho</option>
-          <option value="cartones">Cartones</option>
-          <option value="formol">Formol</option>
-          <option value="pallets">Pallets</option>
-          <option value="ibc vacios">IBC vacíos</option>
-          <option value="ubicaciones ganadas">Ubicaciones ganadas</option>
-        </select></label>
-        <label>Código material<input id="qrMatCod" name="material_codigo" placeholder="Ej: 661195"></label>
-        <label>Nombre material<input id="qrMatNom" name="material_nombre" placeholder="Descripción"></label>
-        <label>Lote<input id="qrLote" name="lote" placeholder="Lote SAP"></label>
-        <label>Cantidad<input id="qrCant" name="cantidad" type="number" step="any" value="0"></label>
-        <label>UM<input id="qrUm" name="um" placeholder="KG / UN / BAL"></label>
-        <label>Vencimiento<input id="qrVenc" name="vencimiento" type="date"></label>
-        <label class="full">Observación<input id="qrObs" name="observacion" placeholder="Detalle del escaneo o incidencia"></label>
+        <label class="full">Observación general del escaneo (opcional)<input id="qrObs" name="observacion" placeholder="Detalle del escaneo o incidencia"></label>
       </div>
-      <div class="qr-status" id="qrStatus">Listo para escanear o ingresar un código QR.</div>
+      <div id="qrLevelsContainer"></div>
+      <div class="qr-status" id="qrStatus">Escanea un QR de columna (ej. BA.01) para cargar sus niveles 01–05.</div>
       <div class="qr-actions">
         <button class="btn ghost sm" type="button" id="qrCancel">Cancelar</button>
-        <button class="btn sm" type="submit" id="qrSave">Guardar en Supabase</button>
+        <button class="btn sm" type="submit" id="qrSave">Guardar cambios en Supabase</button>
       </div>
     </form>
   </div>
@@ -1639,49 +1624,25 @@ const USERS_MAP = {
   '72924463': 'Jorge Zorrilla',
   '77164209': 'Alfred Rossi'
 };
-
-function getSessionUser(){
-  try{
-    const dni = sessionStorage.getItem('almacen1811_session') || '';
-    return { dni: dni, nombre: USERS_MAP[dni] || (dni ? 'Usuario ' + dni : 'Panel Web') };
-  }catch(e){ return { dni: '', nombre: 'Panel Web' }; }
-}
-
-async function sbGetUbicacion(codigo){
-  const res = await fetch(
-    `${SUPABASE_URL}/rest/v1/ubicaciones_estado?codigo=eq.${encodeURIComponent(codigo)}&select=*`,
-    { headers: SB_HEADERS }
-  );
-  if(!res.ok) throw new Error(await res.text());
-  const rows = await res.json();
-  return rows[0] || null;
-}
-
-async function sbUpsertUbicacion(payload){
-  const res = await fetch(
-    `${SUPABASE_URL}/rest/v1/ubicaciones_estado?on_conflict=codigo`,
-    {
-      method: 'POST',
-      headers: { ...SB_HEADERS, 'Prefer': 'resolution=merge-duplicates,return=representation' },
-      body: JSON.stringify(payload)
-    }
-  );
-  if(!res.ok) throw new Error(await res.text());
-  return res.json();
-}
-
-async function sbRegistrarMovimientoQR(payload){
-  const res = await fetch(
-    `${SUPABASE_URL}/rest/v1/movimientos_historico`,
-    {
-      method: 'POST',
-      headers: { ...SB_HEADERS, 'Prefer': 'return=representation' },
-      body: JSON.stringify({ fecha_hora: new Date().toISOString(), ...payload })
-    }
-  );
-  if(!res.ok) throw new Error(await res.text());
-  return res.json();
-}
+const CAT_OPTIONS = [
+  ['vacia','Ubicación vacía'],
+  ['filtracion de agua','Filtración de agua'],
+  ['maquinaria qsi','Maquinaria QSI'],
+  ['materia prima','Materia Prima'],
+  ['producto terminado','Producto Terminado'],
+  ['productos sin rotacion','Productos sin rotación'],
+  ['cilindros vacios','Cilindros vacíos'],
+  ['materiales de i&d','Materiales de I&D'],
+  ['documentos','Documentos'],
+  ['no estan en sistema','No están en sistema'],
+  ['insumos para despacho','Insumos para despacho'],
+  ['cartones','Cartones'],
+  ['formol','Formol'],
+  ['pallets','Pallets'],
+  ['ibc vacios','IBC vacíos'],
+  ['ubicaciones ganadas','Ubicaciones ganadas']
+];
+const CAT_KEYS = new Set(CAT_OPTIONS.map(c => c[0]));
 
 function friendlyErr(err){
   const m = String(err && err.message || err);
@@ -1692,15 +1653,84 @@ function friendlyErr(err){
   return m;
 }
 
-async function probarConexion(){
-  setStatus('Probando conexión con Supabase…', '');
+function getSessionUser(){
   try{
-    const r = await fetch(`${SUPABASE_URL}/rest/v1/ubicaciones_estado?select=codigo&limit=1`, { headers: SB_HEADERS });
-    if(!r.ok) throw new Error(await r.text());
-    setStatus('Conectado a Supabase ✓. Listo para escanear o ingresar un código.', 'ok');
-  }catch(e){
-    setStatus('Supabase: ' + friendlyErr(e), 'err');
+    const dni = sessionStorage.getItem('almacen1811_session') || '';
+    return { dni: dni, nombre: USERS_MAP[dni] || (dni ? 'Usuario ' + dni : 'Panel Web') };
+  }catch(e){ return { dni: '', nombre: 'Panel Web' }; }
+}
+
+function escAttr(v){
+  return String(v == null ? '' : v).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+}
+
+// Datos del layout/Excel que ya tiene el panel (para pre-llenar niveles sin registro en Supabase)
+function layoutInfo(code){
+  const L = window.__almacen;
+  if(!L) return null;
+  try{
+    const cat = L.cat(code);
+    const it = (L.items(code) || [])[0] || null;
+    const m = it ? L.mat(it.mat) : null;
+    return { cat: cat, it: it, mat: m };
+  }catch(e){ return null; }
+}
+
+// QR de columna "BA.01" -> niveles BA.01.01..05 | celda exacta "BA.01.03" -> solo esa
+function parseCodeTarget(raw){
+  const code = String(raw || '').trim().toUpperCase().replace(/^LOC[:=]\s*/, '');
+  const pad = n => String(parseInt(n, 10)).padStart(2, '0');
+  const mCell = code.match(/^([A-Z]{2})\.(\d{1,2})\.(\d{1,2})$/);
+  if(mCell){
+    const c = mCell[1] + '.' + pad(mCell[2]) + '.' + pad(mCell[3]);
+    return { mode: 'cell', code: c, pas: mCell[1], col: parseInt(mCell[2], 10), levels: [c] };
   }
+  const mCol = code.match(/^([A-Z]{2})\.(\d{1,2})$/);
+  if(mCol){
+    const pas = mCol[1], col = parseInt(mCol[2], 10), nc = pas + '.' + pad(col);
+    let n = 5;
+    if(pas === 'ZZ' && col >= 7) n = 6;                       // rack de dispensación, columnas 07 y 08
+    if(pas === 'XX' || pas === 'ZA' || pas === 'ZB') n = 1;   // puente y zonas administrativas: 1 nivel
+    const levels = [];
+    for(let lv = 1; lv <= n; lv++) levels.push(nc + '.' + pad(lv));
+    return { mode: 'column', code: nc, pas: pas, col: col, levels: levels };
+  }
+  return { mode: 'invalid', code: code, pas: code.slice(0, 2), col: null, levels: [] };
+}
+
+async function sbGetUbicacionesBatch(codes){
+  if(!codes.length) return {};
+  const list = codes.map(c => encodeURIComponent(c)).join(',');
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/ubicaciones_estado?codigo=in.(${list})&select=*`, { headers: SB_HEADERS });
+  if(!res.ok) throw new Error(await res.text());
+  const rows = await res.json();
+  const map = {};
+  rows.forEach(r => { map[String(r.codigo).toUpperCase()] = r; });
+  return map;
+}
+
+async function sbUpsertUbicacionesBatch(payloads){
+  if(!payloads.length) return [];
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/ubicaciones_estado?on_conflict=codigo`, {
+    method: 'POST',
+    headers: { ...SB_HEADERS, 'Prefer': 'resolution=merge-duplicates,return=representation' },
+    body: JSON.stringify(payloads)
+  });
+  if(!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+async function sbRegistrarMovimientosBatch(payloads){
+  if(!payloads.length) return [];
+  const now = new Date().toISOString();
+  const rows = payloads.map(p => ({ fecha_hora: now, ...p }));
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/movimientos_historico`, {
+    method: 'POST',
+    headers: { ...SB_HEADERS, 'Prefer': 'return=representation' },
+    body: JSON.stringify(rows)
+  });
+  if(!res.ok) throw new Error(await res.text());
+  return res.json();
 }
 
 function setStatus(msg, kind){
@@ -1710,14 +1740,72 @@ function setStatus(msg, kind){
   el.className = 'qr-status' + (kind ? ' ' + kind : '');
 }
 
-function parseCoords(code){
-  const parts = String(code || '').trim().toUpperCase().split('.');
-  return {
-    zona: parts[0] || '',
-    pasillo: parts[0] || '',
-    columna: parts[1] && !isNaN(+parts[1]) ? +parts[1] : null,
-    nivel: parts[2] && !isNaN(+parts[2]) ? +parts[2] : null
-  };
+async function probarConexion(){
+  setStatus('Probando conexión con Supabase…', '');
+  try{
+    const r = await fetch(`${SUPABASE_URL}/rest/v1/ubicaciones_estado?select=codigo&limit=1`, { headers: SB_HEADERS });
+    if(!r.ok) throw new Error(await r.text());
+    setStatus('Conectado a Supabase ✓. Escanea un QR de columna (ej. BA.01) o escribe el código.', 'ok');
+  }catch(e){
+    setStatus('Supabase: ' + friendlyErr(e), 'err');
+  }
+}
+
+function renderLevelsTable(target, existingMap){
+  const wrap = document.getElementById('qrLevelsContainer');
+  if(!wrap) return;
+  if(!target || !target.levels.length){ wrap.innerHTML = ''; return; }
+  const optsHtml = selected => CAT_OPTIONS.map(([k, n]) => `<option value="${escAttr(k)}" ${selected === k ? 'selected' : ''}>${escAttr(n)}</option>`).join('');
+  const rowsHtml = target.levels.map(code => {
+    let r = existingMap[code];
+    let origen = 'supabase';
+    if(!r){
+      // sin registro en Supabase: propone lo que dice el layout / MAESTRO del Excel
+      origen = 'layout';
+      const li = layoutInfo(code);
+      r = {};
+      if(li){
+        if(li.cat && CAT_KEYS.has(li.cat)) r.categoria = li.cat;
+        if(li.it){
+          r.material_codigo = li.it.mat; r.lote = li.it.lote; r.cantidad = li.it.cant;
+          r.vencimiento = li.it.venc; r.um = li.mat ? li.mat.umb : '';
+          r.material_nombre = li.mat ? li.mat.nom : '';
+        }
+      }
+    }
+    const lv = code.split('.')[2] || '';
+    return `<tr data-lvl-code="${escAttr(code)}" data-origen="${origen}" data-matcod="${escAttr(r.material_codigo || '')}" data-matnom="${escAttr(r.material_nombre || '')}" data-obs="${escAttr(r.observacion || '')}">
+      <td style="text-align:center"><input type="checkbox" class="qr-dirty" title="Marcar para guardar"></td>
+      <td class="mono"><b>${escAttr(code)}</b> <span class="note">N${escAttr(lv)}</span>${origen === 'layout' ? ' <span class="note" title="Sin registro en Supabase: datos tomados del layout/Excel">·Excel</span>' : ''}</td>
+      <td><select class="qr-cat">${optsHtml(r.categoria || 'vacia')}</select></td>
+      <td><input class="qr-mat" value="${escAttr(r.material_codigo || '')}" placeholder="Cód."></td>
+      <td><input class="qr-lote" value="${escAttr(r.lote || '')}" placeholder="Lote"></td>
+      <td><input class="qr-cant" type="number" step="any" value="${escAttr(r.cantidad != null ? r.cantidad : 0)}"></td>
+      <td><input class="qr-um" value="${escAttr(r.um || '')}" placeholder="KG/UN"></td>
+      <td><input class="qr-venc" type="date" value="${escAttr(r.vencimiento || '')}"></td>
+    </tr>`;
+  }).join('');
+  wrap.innerHTML = `<div class="qr-levels-wrap"><table><thead><tr>
+    <th style="width:34px"><input type="checkbox" id="qrAll" title="Marcar / desmarcar todos"></th><th>Nivel</th><th>Categoría</th><th>Material</th><th>Lote</th><th>Cant.</th><th>UM</th><th>Vence</th>
+  </tr></thead><tbody>${rowsHtml}</tbody></table></div>`;
+}
+
+async function cargarTarget(raw){
+  const target = parseCodeTarget(raw || document.getElementById('qrCodigo').value);
+  if(target.mode === 'invalid' || !target.levels.length){
+    renderLevelsTable(null, {});
+    if(target.code) setStatus('Código no válido: «' + target.code + '». Usa BA.01 (columna) o BA.01.03 (celda).', 'err');
+    return;
+  }
+  setStatus('Consultando ' + target.code + ' en Supabase…', '');
+  try{
+    const map = await sbGetUbicacionesBatch(target.levels);
+    renderLevelsTable(target, map);
+    setStatus(`Cargado ${target.code} (${Object.keys(map).length}/${target.levels.length} niveles con registro previo en Supabase). Edita lo que cambió y pulsa Guardar.`, 'ok');
+  }catch(err){
+    renderLevelsTable(target, {});
+    setStatus('Error al consultar Supabase: ' + friendlyErr(err) + ' Puedes llenar la tabla, pero no se podrá guardar hasta resolverlo.', 'err');
+  }
 }
 
 const modal = document.getElementById('qrModal');
@@ -1731,43 +1819,15 @@ function stopCam(){
 
 async function openQRModal(prefillCode){
   modal.classList.add('open');
-  const code = (prefillCode || '').trim().toUpperCase();
-  if(code){
-    document.getElementById('qrCodigo').value = code;
-    await consultarUbicacion(code);
+  const t = parseCodeTarget(prefillCode || '');
+  if(t.mode !== 'invalid' && t.code){
+    document.getElementById('qrCodigo').value = t.code;
+    await cargarTarget(t.code);
   }else{
     probarConexion();
   }
 }
-
-function closeQRModal(){
-  stopCam();
-  modal.classList.remove('open');
-}
-
-async function consultarUbicacion(code){
-  const c = (code || document.getElementById('qrCodigo').value || '').trim().toUpperCase();
-  if(!c) return;
-  setStatus('Consultando ' + c + ' en Supabase…', '');
-  try{
-    const row = await sbGetUbicacion(c);
-    if(row){
-      document.getElementById('qrCategoria').value = row.categoria || 'vacia';
-      document.getElementById('qrMatCod').value = row.material_codigo || '';
-      document.getElementById('qrMatNom').value = row.material_nombre || '';
-      document.getElementById('qrLote').value = row.lote || '';
-      document.getElementById('qrCant').value = row.cantidad != null ? row.cantidad : 0;
-      document.getElementById('qrUm').value = row.um || '';
-      document.getElementById('qrVenc').value = row.vencimiento || '';
-      document.getElementById('qrObs').value = row.observacion || '';
-      setStatus('Ubicación encontrada en Supabase (' + c + ').', 'ok');
-    }else{
-      setStatus('Ubicación ' + c + ' aún no existe en ubicaciones_estado; se creará al guardar.', '');
-    }
-  }catch(err){
-    setStatus('Error al consultar: ' + friendlyErr(err), 'err');
-  }
-}
+function closeQRModal(){ stopCam(); modal.classList.remove('open'); }
 
 let jsqrPromise = null;
 function loadJsQR(){
@@ -1784,54 +1844,48 @@ function loadJsQR(){
 
 async function startCam(){
   if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
-    setStatus('Tu navegador no soporta cámara directa; usa lector QR externo o ingresa el código.', 'err');
+    setStatus('Tu navegador no soporta cámara directa; escribe el código a mano.', 'err');
     return;
   }
   if(window.isSecureContext === false){
     setStatus('La cámara solo funciona en HTTPS. Abre la página con https://.', 'err');
     return;
   }
-  if(stream) stopCam();
+  stopCam();
   try{
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-    const wrap = document.getElementById('qrVideoWrap');
-    const video = document.getElementById('qrVideo');
-    video.srcObject = stream;
-    wrap.classList.add('active');
-    await video.play();
+    const wrap = document.getElementById('qrVideoWrap'), video = document.getElementById('qrVideo');
+    video.srcObject = stream; wrap.classList.add('active'); await video.play();
     let detector = null, jsqr = null;
-    if('BarcodeDetector' in window){
-      try{ detector = new BarcodeDetector({ formats: ['qr_code'] }); }catch(e){}
-    }
+    if('BarcodeDetector' in window){ try{ detector = new BarcodeDetector({ formats: ['qr_code'] }); }catch(e){} }
     if(!detector){
       try{ jsqr = await loadJsQR(); }
       catch(e){ setStatus('Cámara activa, pero no hay lector automático: escribe el código.', ''); return; }
     }
     setStatus('Apunta la cámara al código QR…', '');
-    const canvas = document.createElement('canvas');
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { willReadFrequently: true });
     const tick = async () => {
       if(!stream) return;
       let val = '';
       try{
         if(detector){
           const codes = await detector.detect(video);
-          if(codes && codes.length) val = String(codes[0].rawValue || '').trim().toUpperCase();
-        }else if(video.videoWidth){
-          const w = Math.min(video.videoWidth, 640);
-          const h = Math.round(video.videoHeight * w / video.videoWidth);
-          canvas.width = w; canvas.height = h;
-          ctx.drawImage(video, 0, 0, w, h);
-          const img = ctx.getImageData(0, 0, w, h);
-          const r = jsqr(img.data, w, h, { inversionAttempts: 'dontInvert' });
+          if(codes && codes[0]) val = String(codes[0].rawValue || '').trim().toUpperCase();
+        }else if(jsqr && video.videoWidth){
+          const w = Math.min(video.videoWidth, 640), h = Math.round(video.videoHeight * w / video.videoWidth);
+          canvas.width = w; canvas.height = h; ctx.drawImage(video, 0, 0, w, h);
+          const r = jsqr(ctx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: 'dontInvert' });
           if(r && r.data) val = String(r.data).trim().toUpperCase();
         }
       }catch(e){}
       if(val){
-        document.getElementById('qrCodigo').value = val;
-        stopCam();
-        await consultarUbicacion(val);
-        return;
+        const t = parseCodeTarget(val);
+        if(t.mode !== 'invalid'){
+          document.getElementById('qrCodigo').value = t.code;
+          stopCam();
+          await cargarTarget(t.code);
+          return;
+        }
       }
       rafId = requestAnimationFrame(tick);
     };
@@ -1844,104 +1898,113 @@ async function startCam(){
 function ensureSideBtn(){
   const foot = document.getElementById('sidefoot');
   if(foot && !document.getElementById('btnqr')){
-    const b = document.createElement('button');
-    b.className = 'btn sm';
-    b.id = 'btnqr';
-    b.type = 'button';
-    b.textContent = 'Escanear QR';
+    const b = document.createElement('button'); b.className = 'btn sm'; b.id = 'btnqr'; b.type = 'button'; b.textContent = 'Escanear QR';
     foot.prepend(b);
   }
   const detail = document.getElementById('detail');
   if(detail && !document.getElementById('btnqrDetail')){
-    const top = detail.querySelector('.detail-top');
-    const codeEl = detail.querySelector('.code');
+    const top = detail.querySelector('.detail-top'), codeEl = detail.querySelector('.code');
     if(top && codeEl){
-      const b = document.createElement('button');
-      b.className = 'btn ghost sm';
-      b.id = 'btnqrDetail';
-      b.type = 'button';
-      b.textContent = 'Registrar / Editar QR';
-      b.dataset.qrCode = codeEl.textContent.trim();
+      const full = codeEl.textContent.trim();
+      const parts = full.split('.');
+      const single = /^(XX|ZA|ZB)$/.test(parts[0]);   // zonas de 1 nivel: se edita la celda exacta
+      const target = single || parts.length < 2 ? full : (parts[0] + '.' + parts[1]);
+      const b = document.createElement('button'); b.className = 'btn ghost sm'; b.id = 'btnqrDetail'; b.type = 'button';
+      b.textContent = single ? 'Registrar / Editar QR' : 'QR Columna ' + target;
+      b.dataset.qrCode = target;
       top.appendChild(b);
     }
   }
 }
 
-document.addEventListener('click', function(e){
-  const t = e.target.closest('button');
-  if(!t) return;
+document.addEventListener('click', e => {
+  const t = e.target.closest('button'); if(!t) return;
   if(t.id === 'btnqr') openQRModal('');
   if(t.id === 'btnqrDetail') openQRModal(t.dataset.qrCode || '');
   if(t.id === 'qrClose' || t.id === 'qrCancel') closeQRModal();
   if(t.id === 'qrCamStart') startCam();
   if(t.id === 'qrCamStop') stopCam();
-  if(t.id === 'qrFetchBtn') consultarUbicacion();
+  if(t.id === 'qrFetchBtn') cargarTarget();
+});
+document.addEventListener('keydown', e => { if(e.key === 'Escape' && modal.classList.contains('open')) closeQRModal(); });
+
+// Enter en el campo de código = cargar columna (no guardar)
+document.getElementById('qrCodigo').addEventListener('keydown', e => {
+  if(e.key === 'Enter'){ e.preventDefault(); cargarTarget(); }
 });
 
-document.getElementById('qrForm').addEventListener('submit', async function(e){
+// Marca "Save" automáticamente al editar cualquier campo de un nivel; casilla de la cabecera marca todos
+const levelsBox = document.getElementById('qrLevelsContainer');
+function markDirty(e){
+  const el = e.target;
+  if(!el.closest) return;
+  if(el.id === 'qrAll'){
+    levelsBox.querySelectorAll('.qr-dirty').forEach(cb => { cb.checked = el.checked; });
+    return;
+  }
+  if(el.classList.contains('qr-dirty')) return;
+  const cb = el.closest('tr') && el.closest('tr').querySelector('.qr-dirty');
+  if(cb) cb.checked = true;
+}
+levelsBox.addEventListener('input', markDirty);
+levelsBox.addEventListener('change', markDirty);
+
+document.getElementById('qrForm').addEventListener('submit', async e => {
   e.preventDefault();
-  const codigo = document.getElementById('qrCodigo').value.trim().toUpperCase();
-  if(!codigo) return;
+  const target = parseCodeTarget(document.getElementById('qrCodigo').value);
   const tipoEvento = document.getElementById('qrEvento').value;
   const destino = document.getElementById('qrDestino').value.trim().toUpperCase() || null;
-  const categoria = document.getElementById('qrCategoria').value;
-  const matCod = document.getElementById('qrMatCod').value.trim() || null;
-  const matNom = document.getElementById('qrMatNom').value.trim() || null;
-  const lote = document.getElementById('qrLote').value.trim() || null;
-  const cant = parseFloat(document.getElementById('qrCant').value || '0') || 0;
-  const um = document.getElementById('qrUm').value.trim() || null;
-  const venc = document.getElementById('qrVenc').value || null;
-  const obs = document.getElementById('qrObs').value.trim() || null;
-  const coords = parseCoords(codigo);
+  const obsGen = document.getElementById('qrObs').value.trim();
   const usr = getSessionUser();
-  const ocupada = !['vacia', 'ubicaciones ganadas'].includes(categoria);
-
-  setStatus('Guardando en Supabase…', '');
+  const selectedRows = [...document.querySelectorAll('#qrLevelsContainer tbody tr')].filter(tr => tr.querySelector('.qr-dirty').checked);
+  if(!selectedRows.length){ setStatus('Marca al menos un nivel (Save) antes de guardar.', 'err'); return; }
+  const nowIso = new Date().toISOString();
+  const upserts = [], movs = [];
+  selectedRows.forEach(tr => {
+    const code = tr.dataset.lvlCode, p = code.split('.');
+    const categoria = tr.querySelector('.qr-cat').value;
+    const matCod = tr.querySelector('.qr-mat').value.trim() || null;
+    const lote = tr.querySelector('.qr-lote').value.trim() || null;
+    const cant = parseFloat(tr.querySelector('.qr-cant').value || '0') || 0;
+    const um = tr.querySelector('.qr-um').value.trim() || null;
+    const venc = tr.querySelector('.qr-venc').value || null;
+    const obs = obsGen || tr.dataset.obs || null;
+    let matNom = null;
+    if(matCod){
+      if(matCod === tr.dataset.matcod && tr.dataset.matnom) matNom = tr.dataset.matnom;
+      else{ const m = window.__almacen && window.__almacen.mat(matCod); matNom = m && m.nom ? m.nom : null; }
+    }
+    upserts.push({
+      codigo: code, zona: p[0], pasillo: p[0], columna: +p[1], nivel: +p[2],
+      categoria: categoria, ocupada: !['vacia', 'ubicaciones ganadas'].includes(categoria),
+      material_codigo: matCod, material_nombre: matNom, lote: lote, cantidad: cant, um: um, vencimiento: venc, observacion: obs,
+      actualizado_en: nowIso, actualizado_por_dni: usr.dni || null, actualizado_por_nombre: usr.nombre
+    });
+    movs.push({
+      tipo_evento: tipoEvento, ubicacion_codigo: code, ubicacion_destino: destino,
+      material_codigo: matCod, lote: lote, cantidad: cant, um: um,
+      detalle: { qr_columna: target.code, categoria: categoria, material_nombre: matNom, observacion: obs, usuario_dni: usr.dni, usuario_nombre: usr.nombre, origen_panel: 'index_qr_columna' }
+    });
+  });
+  setStatus(`Guardando ${upserts.length} nivel(es) de ${target.code}…`, '');
+  const btn = document.getElementById('qrSave'); btn.disabled = true;
   try{
-    await sbUpsertUbicacion({
-      codigo: codigo,
-      zona: coords.zona,
-      pasillo: coords.pasillo,
-      columna: coords.columna,
-      nivel: coords.nivel,
-      categoria: categoria,
-      ocupada: ocupada,
-      material_codigo: matCod,
-      material_nombre: matNom,
-      lote: lote,
-      cantidad: cant,
-      um: um,
-      vencimiento: venc,
-      observacion: obs,
-      actualizado_en: new Date().toISOString(),
-      actualizado_por_dni: usr.dni || null,
-      actualizado_por_nombre: usr.nombre
+    await sbUpsertUbicacionesBatch(upserts);
+    await sbRegistrarMovimientosBatch(movs);
+    selectedRows.forEach(tr => {
+      tr.querySelector('.qr-dirty').checked = false;
+      tr.dataset.origen = 'supabase';
+      tr.dataset.matcod = tr.querySelector('.qr-mat').value.trim();
     });
-    await sbRegistrarMovimientoQR({
-      tipo_evento: tipoEvento,
-      ubicacion_codigo: codigo,
-      ubicacion_destino: destino,
-      material_codigo: matCod,
-      lote: lote,
-      cantidad: cant,
-      um: um,
-      detalle: {
-        categoria: categoria,
-        material_nombre: matNom,
-        observacion: obs,
-        usuario_dni: usr.dni,
-        usuario_nombre: usr.nombre,
-        origen_panel: 'index_qr'
-      }
-    });
-    setStatus('Guardado correctamente en ubicaciones_estado y movimientos_historico.', 'ok');
+    setStatus(`Guardados ${upserts.length} nivel(es) en Supabase ✓`, 'ok');
   }catch(err){
     setStatus('Error al guardar: ' + friendlyErr(err), 'err');
+  }finally{
+    btn.disabled = false;
   }
 });
 
-const obs = new MutationObserver(ensureSideBtn);
-obs.observe(document.body, { childList: true, subtree: true });
+new MutationObserver(ensureSideBtn).observe(document.body, { childList: true, subtree: true });
 ensureSideBtn();
 })();
 </script>
