@@ -1614,7 +1614,6 @@ const SUPABASE_URL = 'https://woycturpjrgacejnmnzz.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_i5r4dqZNYdP0P3WQXnZ9NA_jAx_FmsE';
 const SB_HEADERS = {
   'apikey': SUPABASE_ANON_KEY,
-  'Authorization': 'Bearer ' + SUPABASE_ANON_KEY,
   'Content-Type': 'application/json'
 };
 const USERS_MAP = {
@@ -1702,7 +1701,7 @@ async function sbGetUbicacionesBatch(codes){
   if(!codes.length) return {};
   const list = codes.map(c => encodeURIComponent(c)).join(',');
   const res = await fetch(`${SUPABASE_URL}/rest/v1/ubicaciones_estado?codigo=in.(${list})&select=*`, { headers: SB_HEADERS });
-  if(!res.ok) throw new Error(await res.text());
+  if(!res.ok) throw new Error('HTTP ' + res.status + ': ' + await res.text());
   const rows = await res.json();
   const map = {};
   rows.forEach(r => { map[String(r.codigo).toUpperCase()] = r; });
@@ -1716,7 +1715,7 @@ async function sbUpsertUbicacionesBatch(payloads){
     headers: { ...SB_HEADERS, 'Prefer': 'resolution=merge-duplicates,return=representation' },
     body: JSON.stringify(payloads)
   });
-  if(!res.ok) throw new Error(await res.text());
+  if(!res.ok) throw new Error('HTTP ' + res.status + ': ' + await res.text());
   return res.json();
 }
 
@@ -1729,7 +1728,7 @@ async function sbRegistrarMovimientosBatch(payloads){
     headers: { ...SB_HEADERS, 'Prefer': 'return=representation' },
     body: JSON.stringify(rows)
   });
-  if(!res.ok) throw new Error(await res.text());
+  if(!res.ok) throw new Error('HTTP ' + res.status + ': ' + await res.text());
   return res.json();
 }
 
@@ -1744,7 +1743,7 @@ async function probarConexion(){
   setStatus('Probando conexión con Supabase…', '');
   try{
     const r = await fetch(`${SUPABASE_URL}/rest/v1/ubicaciones_estado?select=codigo&limit=1`, { headers: SB_HEADERS });
-    if(!r.ok) throw new Error(await r.text());
+    if(!r.ok) throw new Error('HTTP ' + r.status + ': ' + await r.text());
     setStatus('Conectado a Supabase ✓. Escanea un QR de columna (ej. BA.01) o escribe el código.', 'ok');
   }catch(e){
     setStatus('Supabase: ' + friendlyErr(e), 'err');
