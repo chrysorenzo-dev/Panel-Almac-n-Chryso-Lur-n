@@ -336,7 +336,7 @@ const CATS=[
 const CAT_BY_KEY={};CATS.forEach(c=>CAT_BY_KEY[c.k]=c);
 const CATS_LIBRES=['vacia','ubicaciones ganadas'];
 const LS_KEY='panel-almacen-1811.v3';
-const APP_VERSION='v3.3 · QR + Color Layout';
+const APP_VERSION='v3.4 · QR Pasillo/Columna';
 const VALID_VIEWS=['resumen','mapa','stock','libres','analisis','movimientos'];
 
 const $=s=>document.querySelector(s);
@@ -1433,24 +1433,55 @@ document.addEventListener('click',function(e){
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
       <button class="btn sm" type="button" id="qrCamStart">Activar cámara QR</button>
       <button class="btn ghost sm" type="button" id="qrCamStop">Detener cámara</button>
-      <button class="btn ghost sm" type="button" id="qrFetchBtn">Cargar columna / ubicación</button>
+      <button class="btn ghost sm" type="button" id="qrFetchBtn">Recargar columna</button>
     </div>
     <div class="qr-video-wrap" id="qrVideoWrap"><video id="qrVideo" playsinline muted></video></div>
     <form id="qrForm">
       <div class="qr-grid">
-        <label>Código QR (Columna ej. BA.01 o Celda BA.01.03)<input id="qrCodigo" name="codigo" required placeholder="Ej: BA.01 o BA.10.03" autocapitalize="characters" autocomplete="off"></label>
-        <label>Tipo de evento<select id="qrEvento" name="tipo_evento">
-          <option value="CONTEO">CONTEO</option>
-          <option value="INGRESO">INGRESO</option>
-          <option value="SALIDA">SALIDA</option>
-          <option value="TRASPASO">TRASPASO</option>
-          <option value="CONSULTA">CONSULTA</option>
-        </select></label>
-        <label>Ubicación destino (traspaso)<input id="qrDestino" name="ubicacion_destino" placeholder="Ej: BB.02.01"></label>
-        <label class="full">Observación general del escaneo (opcional)<input id="qrObs" name="observacion" placeholder="Detalle del escaneo o incidencia"></label>
+        <label>Pasillo
+          <select id="qrPasillo" name="pasillo">
+            <option value="BA">Pasillo BA</option>
+            <option value="BB">Pasillo BB</option>
+            <option value="BC">Pasillo BC</option>
+            <option value="BD">Pasillo BD</option>
+            <option value="BE">Pasillo BE</option>
+            <option value="BF">Pasillo BF</option>
+            <option value="BG">Pasillo BG</option>
+            <option value="BH">Pasillo BH</option>
+            <option value="BI">Pasillo BI</option>
+            <option value="BJ">Pasillo BJ</option>
+            <option value="ZZ">ZZ (Dispensación)</option>
+            <option value="ZA">ZA (Zona Admin 1)</option>
+            <option value="ZB">ZB (Zona Admin 2)</option>
+            <option value="XX">XX (Puente)</option>
+          </select>
+        </label>
+        <label>Columna
+          <select id="qrColumna" name="columna"></select>
+        </label>
+        <label>Nivel (opcional)
+          <select id="qrNivel" name="nivel">
+            <option value="">Todos los niveles</option>
+          </select>
+        </label>
+        <label>Tipo de evento
+          <select id="qrEvento" name="tipo_evento">
+            <option value="CONTEO">CONTEO</option>
+            <option value="INGRESO">INGRESO</option>
+            <option value="SALIDA">SALIDA</option>
+            <option value="TRASPASO">TRASPASO</option>
+            <option value="CONSULTA">CONSULTA</option>
+          </select>
+        </label>
+        <label>Ubicación destino (traspaso)
+          <input id="qrDestino" name="ubicacion_destino" placeholder="Ej: BB.02.01">
+        </label>
+        <label class="full">Observación general del escaneo (opcional)
+          <input id="qrObs" name="observacion" placeholder="Detalle del escaneo o incidencia">
+        </label>
       </div>
       <div id="qrLevelsContainer"></div>
-      <div class="qr-status" id="qrStatus">Escanea un QR de columna (ej. BA.01) para cargar sus niveles 01–05.</div>
+      <div class="qr-status" id="qrStatus">Selecciona un pasillo y columna o activa la cámara QR.</div>
       <div class="qr-actions">
         <button class="btn ghost sm" type="button" id="qrCancel">Cancelar</button>
         <button class="btn sm" type="submit" id="qrSave">Guardar cambios en Supabase</button>
@@ -1475,6 +1506,11 @@ const USERS_MAP = {
   '41802684': 'Martin Vacalla',
   '72924463': 'Jorge Zorrilla',
   '77164209': 'Alfred Rossi'
+};
+const PASILLO_COLS = {
+  BA: 43, BB: 42, BC: 42,
+  BD: 36, BE: 36, BF: 36, BG: 36, BH: 36, BI: 36, BJ: 36,
+  ZZ: 8, ZA: 12, ZB: 12, XX: 4
 };
 const CAT_OPTIONS = [
   ['vacia','Ubicación vacía'],
@@ -1543,25 +1579,69 @@ function layoutInfo(code){
   }catch(e){ return null; }
 }
 
+function maxLevelsFor(pas, col){
+  if(pas === 'ZZ') return col >= 7 ? 6 : 5;
+  if(pas === 'XX' || pas === 'ZA' || pas === 'ZB') return 1;
+  return 5;
+}
+
+function populateColumns(pas, preferredCol){
+  const selCol = document.getElementById('qrColumna');
+  const maxCol = PASILLO_COLS[pas] || 36;
+  const prev = preferredCol != null ? Number(preferredCol) : (Number(selCol.value) || 1);
+  const targetCol = Math.min(Math.max(1, prev), maxCol);
+  let html = '';
+  for(let c = 1; c <= maxCol; c++){
+    const p2 = String(c).padStart(2, '0');
+    html += `<option value="${c}" ${c === targetCol ? 'selected' : ''}>Columna ${p2}</option>`;
+  }
+  selCol.innerHTML = html;
+  populateLevels(pas, targetCol, '');
+}
+
+function populateLevels(pas, col, preferredLv){
+  const selLv = document.getElementById('qrNivel');
+  const n = maxLevelsFor(pas, col);
+  let html = '<option value="">Todos los niveles</option>';
+  for(let lv = 1; lv <= n; lv++){
+    const p2 = String(lv).padStart(2, '0');
+    html += `<option value="${p2}" ${preferredLv === p2 ? 'selected' : ''}>Nivel ${p2}</option>`;
+  }
+  selLv.innerHTML = html;
+}
+
+function getSelectedTarget(){
+  const pas = document.getElementById('qrPasillo').value || 'BA';
+  const col = parseInt(document.getElementById('qrColumna').value || '1', 10);
+  const lvFilter = document.getElementById('qrNivel').value;
+  const p2 = String(col).padStart(2, '0');
+  const colCode = pas + '.' + p2;
+  const maxLv = maxLevelsFor(pas, col);
+  const levels = [];
+  if(lvFilter){
+    levels.push(colCode + '.' + lvFilter);
+  }else{
+    for(let lv = 1; lv <= maxLv; lv++){
+      levels.push(colCode + '.' + String(lv).padStart(2, '0'));
+    }
+  }
+  return { mode: lvFilter ? 'cell' : 'column', code: colCode, pas, col, levels };
+}
+
 function parseCodeTarget(raw){
   const code = String(raw || '').trim().toUpperCase().replace(/^LOC[:=]\s*/, '');
   const pad = n => String(parseInt(n, 10)).padStart(2, '0');
   const mCell = code.match(/^([A-Z]{2})\.(\d{1,2})\.(\d{1,2})$/);
   if(mCell){
-    const c = mCell[1] + '.' + pad(mCell[2]) + '.' + pad(mCell[3]);
-    return { mode: 'cell', code: c, pas: mCell[1], col: parseInt(mCell[2], 10), levels: [c] };
+    const pas = mCell[1], col = parseInt(mCell[2], 10), lv = pad(mCell[3]);
+    return { mode: 'cell', code: pas + '.' + pad(col), pas, col, lv };
   }
   const mCol = code.match(/^([A-Z]{2})\.(\d{1,2})$/);
   if(mCol){
-    const pas = mCol[1], col = parseInt(mCol[2], 10), nc = pas + '.' + pad(col);
-    let n = 5;
-    if(pas === 'ZZ' && col >= 7) n = 6;
-    if(pas === 'XX' || pas === 'ZA' || pas === 'ZB') n = 1;
-    const levels = [];
-    for(let lv = 1; lv <= n; lv++) levels.push(nc + '.' + pad(lv));
-    return { mode: 'column', code: nc, pas: pas, col: col, levels: levels };
+    const pas = mCol[1], col = parseInt(mCol[2], 10);
+    return { mode: 'column', code: pas + '.' + pad(col), pas, col, lv: '' };
   }
-  return { mode: 'invalid', code: code, pas: code.slice(0, 2), col: null, levels: [] };
+  return null;
 }
 
 async function sbGetUbicacionesBatch(codes){
@@ -1603,16 +1683,6 @@ function setStatus(msg, kind){
   el.className = 'qr-status' + (kind ? ' ' + kind : '');
 }
 
-async function probarConexion(){
-  setStatus('Probando conexión con Supabase…', '');
-  try{
-    await sbFetchRetry(`${SUPABASE_URL}/rest/v1/ubicaciones_estado?select=codigo&limit=1`, { headers: SB_HEADERS }, 2);
-    setStatus('Conectado a Supabase ✓. Escanea un QR de columna (ej. BA.01) o escribe el código.', 'ok');
-  }catch(e){
-    setStatus('Modo respaldo local (sin enlace REST): ' + friendlyErr(e), '');
-  }
-}
-
 function renderLevelsTable(target, existingMap){
   const wrap = document.getElementById('qrLevelsContainer');
   if(!wrap) return;
@@ -1651,21 +1721,16 @@ function renderLevelsTable(target, existingMap){
   </tr></thead><tbody>${rowsHtml}</tbody></table></div>`;
 }
 
-async function cargarTarget(raw){
-  const target = parseCodeTarget(raw || document.getElementById('qrCodigo').value);
-  if(target.mode === 'invalid' || !target.levels.length){
-    renderLevelsTable(null, {});
-    if(target.code) setStatus('Código no válido: «' + target.code + '». Usa BA.01 (columna) o BA.01.03 (celda).', 'err');
-    return;
-  }
-  setStatus('Consultando ' + target.code + '…', '');
+async function cargarSeleccionActual(){
+  const target = getSelectedTarget();
+  setStatus('Cargando ' + target.code + (target.mode === 'cell' ? '.' + document.getElementById('qrNivel').value : '') + '…', '');
   try{
     const map = await sbGetUbicacionesBatch(target.levels);
     renderLevelsTable(target, map);
-    setStatus(`Cargado ${target.code} (${Object.keys(map).length}/${target.levels.length} niveles con registro en Supabase).`, 'ok');
+    setStatus(`Listo: ${target.code} (${Object.keys(map).length}/${target.levels.length} niveles en Supabase).`, 'ok');
   }catch(err){
     renderLevelsTable(target, {});
-    setStatus(`Cargado ${target.code} desde layout local (reintento en segundo plano).`, '');
+    setStatus(`Listo: ${target.code} desde layout local (${friendlyErr(err)}).`, '');
   }
 }
 
@@ -1680,13 +1745,16 @@ function stopCam(){
 
 async function openQRModal(prefillCode){
   modal.classList.add('open');
-  const t = parseCodeTarget(prefillCode || '');
-  if(t.mode !== 'invalid' && t.code){
-    document.getElementById('qrCodigo').value = t.code;
-    await cargarTarget(t.code);
-  }else{
-    probarConexion();
+  const parsed = parseCodeTarget(prefillCode || '');
+  if(parsed && PASILLO_COLS[parsed.pas]){
+    document.getElementById('qrPasillo').value = parsed.pas;
+    populateColumns(parsed.pas, parsed.col);
+    if(parsed.lv) document.getElementById('qrNivel').value = parsed.lv;
+  }else if(!document.getElementById('qrColumna').options.length){
+    document.getElementById('qrPasillo').value = 'BA';
+    populateColumns('BA', 1);
   }
+  await cargarSeleccionActual();
 }
 function closeQRModal(){ stopCam(); modal.classList.remove('open'); }
 
@@ -1705,7 +1773,7 @@ function loadJsQR(){
 
 async function startCam(){
   if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
-    setStatus('Tu navegador no soporta cámara directa; escribe el código a mano.', 'err');
+    setStatus('Tu navegador no soporta cámara directa; selecciona Pasillo y Columna.', 'err');
     return;
   }
   if(window.isSecureContext === false){
@@ -1721,9 +1789,9 @@ async function startCam(){
     if('BarcodeDetector' in window){ try{ detector = new BarcodeDetector({ formats: ['qr_code'] }); }catch(e){} }
     if(!detector){
       try{ jsqr = await loadJsQR(); }
-      catch(e){ setStatus('Cámara activa, pero no hay lector automático: escribe el código.', ''); return; }
+      catch(e){ setStatus('Cámara activa; también puedes elegir Pasillo y Columna.', ''); return; }
     }
-    setStatus('Apunta la cámara al código QR…', '');
+    setStatus('Apunta la cámara al código QR de la columna…', '');
     const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { willReadFrequently: true });
     const tick = async () => {
       if(!stream) return;
@@ -1740,11 +1808,13 @@ async function startCam(){
         }
       }catch(e){}
       if(val){
-        const t = parseCodeTarget(val);
-        if(t.mode !== 'invalid'){
-          document.getElementById('qrCodigo').value = t.code;
+        const parsed = parseCodeTarget(val);
+        if(parsed && PASILLO_COLS[parsed.pas]){
+          document.getElementById('qrPasillo').value = parsed.pas;
+          populateColumns(parsed.pas, parsed.col);
+          if(parsed.lv) document.getElementById('qrNivel').value = parsed.lv;
           stopCam();
-          await cargarTarget(t.code);
+          await cargarSeleccionActual();
           return;
         }
       }
@@ -1778,6 +1848,20 @@ function ensureSideBtn(){
   }
 }
 
+document.getElementById('qrPasillo').addEventListener('change', e => {
+  populateColumns(e.target.value, 1);
+  cargarSeleccionActual();
+});
+document.getElementById('qrColumna').addEventListener('change', e => {
+  const pas = document.getElementById('qrPasillo').value;
+  const col = parseInt(e.target.value, 10);
+  populateLevels(pas, col, '');
+  cargarSeleccionActual();
+});
+document.getElementById('qrNivel').addEventListener('change', () => {
+  cargarSeleccionActual();
+});
+
 document.addEventListener('click', e => {
   const t = e.target.closest('button'); if(!t) return;
   if(t.id === 'btnqr') openQRModal('');
@@ -1785,13 +1869,9 @@ document.addEventListener('click', e => {
   if(t.id === 'qrClose' || t.id === 'qrCancel') closeQRModal();
   if(t.id === 'qrCamStart') startCam();
   if(t.id === 'qrCamStop') stopCam();
-  if(t.id === 'qrFetchBtn') cargarTarget();
+  if(t.id === 'qrFetchBtn') cargarSeleccionActual();
 });
 document.addEventListener('keydown', e => { if(e.key === 'Escape' && modal.classList.contains('open')) closeQRModal(); });
-
-document.getElementById('qrCodigo').addEventListener('keydown', e => {
-  if(e.key === 'Enter'){ e.preventDefault(); cargarTarget(); }
-});
 
 const levelsBox = document.getElementById('qrLevelsContainer');
 function markDirty(e){
@@ -1810,7 +1890,7 @@ levelsBox.addEventListener('change', markDirty);
 
 document.getElementById('qrForm').addEventListener('submit', async e => {
   e.preventDefault();
-  const target = parseCodeTarget(document.getElementById('qrCodigo').value);
+  const target = getSelectedTarget();
   const tipoEvento = document.getElementById('qrEvento').value;
   const destino = document.getElementById('qrDestino').value.trim().toUpperCase() || null;
   const obsGen = document.getElementById('qrObs').value.trim();
