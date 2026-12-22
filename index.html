@@ -248,6 +248,16 @@ html.authed #loginGate{display:none}
 .qr-status.ok{color:var(--good);border-color:#bbf7d0;background:#f0fdf4}
 .qr-status.err{color:var(--bad);border-color:#fecaca;background:#fef2f2}
 .qr-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:14px}
+
+.aux-backdrop{position:fixed;inset:0;z-index:10000;background:rgba(15,23,42,.62);display:none;align-items:center;justify-content:center;padding:16px}
+.aux-backdrop.open{display:flex}
+.aux-card{width:100%;max-width:380px;background:#fff;border:1px solid var(--line-strong);border-radius:14px;padding:22px;box-shadow:0 24px 60px rgba(15,23,42,.38)}
+.aux-card h3{margin:0 0 6px;font-size:17px;font-weight:700;color:var(--ink)}
+.aux-card p{margin:0 0 14px;font-size:12.5px;color:var(--muted)}
+.aux-card label{display:block;font-size:12px;font-weight:600;margin-bottom:5px;color:var(--ink)}
+.aux-card input{width:100%;padding:9px 12px;border:1px solid var(--line-strong);border-radius:9px;font-size:14px;margin-bottom:10px}
+.aux-err{min-height:18px;color:var(--bad);font-size:12.5px;margin-bottom:10px}
+.aux-actions{display:flex;gap:8px;justify-content:flex-end}
 </style>
 </head><body>
 <div id="loginGate" role="dialog" aria-modal="true" aria-labelledby="lgTitle">
@@ -1493,6 +1503,23 @@ document.addEventListener('click',function(e){
   </div>
 </div>
 
+
+<div class="aux-backdrop" id="auxAuthModal" role="dialog" aria-modal="true" aria-labelledby="auxAuthTitle">
+  <div class="aux-card" id="auxAuthCard">
+    <h3 id="auxAuthTitle">Autorización · Consultar/Editar Ubicaciones</h3>
+    <p>Ingresa la contraseña para abrir este módulo.</p>
+    <form id="auxAuthForm" autocomplete="off">
+      <label for="auxPassInput">Contraseña de autorización</label>
+      <input id="auxPassInput" type="password" placeholder="Contraseña" autocomplete="off">
+      <div class="aux-err" id="auxAuthErr" aria-live="polite"></div>
+      <div class="aux-actions">
+        <button class="btn ghost sm" type="button" id="auxAuthCancel">Cancelar</button>
+        <button class="btn sm" type="submit">Autorizar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <script id="qr-script">
 (function(){
 'use strict';
@@ -1782,7 +1809,58 @@ function stopCam(){
   document.getElementById('qrVideoWrap').classList.remove('active');
 }
 
-async function openQRModal(prefillCode){
+const AUX_AUTH_KEY = 'almacen1811_aux_auth';
+let pendingQRPrefill = '';
+const auxModal = document.getElementById('auxAuthModal');
+const auxForm = document.getElementById('auxAuthForm');
+const auxInput = document.getElementById('auxPassInput');
+const auxErr = document.getElementById('auxAuthErr');
+const auxCard = document.getElementById('auxAuthCard');
+
+function hasAuxAuth(){
+  try{ return sessionStorage.getItem(AUX_AUTH_KEY) === '1'; }catch(e){ return false; }
+}
+
+function openAuxAuth(prefillCode){
+  pendingQRPrefill = prefillCode || '';
+  if(auxErr) auxErr.textContent = '';
+  if(auxInput) auxInput.value = '';
+  if(auxModal) auxModal.classList.add('open');
+  setTimeout(() => { if(auxInput) auxInput.focus(); }, 40);
+}
+
+function closeAuxAuth(){
+  pendingQRPrefill = '';
+  if(auxModal) auxModal.classList.remove('open');
+  if(auxInput) auxInput.value = '';
+  if(auxErr) auxErr.textContent = '';
+}
+
+if(auxForm){
+  auxForm.addEventListener('submit', async e => {
+    e.preventDefault();
+    const val = (auxInput ? auxInput.value : '').trim();
+    if(val.toUpperCase() === ['A','U','X'].join('')){
+      try{ sessionStorage.setItem(AUX_AUTH_KEY, '1'); }catch(x){}
+      const nextCode = pendingQRPrefill;
+      closeAuxAuth();
+      await openQRModal(nextCode, true);
+    }else{
+      if(auxErr) auxErr.textContent = 'Contraseña incorrecta.';
+      if(auxCard){ auxCard.classList.remove('shake'); void auxCard.offsetWidth; auxCard.classList.add('shake'); }
+      if(auxInput){ auxInput.value = ''; auxInput.focus(); }
+    }
+  });
+}
+
+const auxCancelBtn = document.getElementById('auxAuthCancel');
+if(auxCancelBtn) auxCancelBtn.addEventListener('click', closeAuxAuth);
+
+async function openQRModal(prefillCode, bypassAuth){
+  if(!bypassAuth && !hasAuxAuth()){
+    openAuxAuth(prefillCode);
+    return;
+  }
   modal.classList.add('open');
   const parsed = parseCodeTarget(prefillCode || '');
   if(parsed && PASILLO_COLS[parsed.pas]){
@@ -1910,7 +1988,7 @@ document.addEventListener('click', e => {
   if(t.id === 'qrCamStop') stopCam();
   if(t.id === 'qrFetchBtn') cargarSeleccionActual();
 });
-document.addEventListener('keydown', e => { if(e.key === 'Escape' && modal.classList.contains('open')) closeQRModal(); });
+document.addEventListener('keydown', e => { if(e.key === 'Escape'){ if(auxModal && auxModal.classList.contains('open')) closeAuxAuth(); else if(modal.classList.contains('open')) closeQRModal(); } });
 
 const levelsBox = document.getElementById('qrLevelsContainer');
 function markDirty(e){
