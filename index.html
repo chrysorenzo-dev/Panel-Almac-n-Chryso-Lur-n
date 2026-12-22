@@ -227,7 +227,7 @@ html.authed #loginGate{display:none}
 <style id="qr-style">
 .qr-backdrop{position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,.58);display:none;align-items:center;justify-content:center;padding:16px}
 .qr-backdrop.open{display:flex}
-.qr-modal{width:100%;max-width:860px;max-height:92vh;overflow:auto;background:#fff;border:1px solid var(--line-strong);border-radius:14px;padding:20px;box-shadow:0 24px 60px rgba(15,23,42,.35)}
+.qr-modal{width:100%;max-width:940px;max-height:92vh;overflow:auto;background:#fff;border:1px solid var(--line-strong);border-radius:14px;padding:20px;box-shadow:0 24px 60px rgba(15,23,42,.35)}
 .qr-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
 .qr-head h3{margin:0;font-size:16px;font-weight:700}
 .qr-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
@@ -237,11 +237,13 @@ html.authed #loginGate{display:none}
 .qr-video-wrap{position:relative;border-radius:10px;overflow:hidden;background:#0f172a;margin-bottom:12px;display:none}
 .qr-video-wrap.active{display:block}
 .qr-video-wrap video{width:100%;max-height:240px;object-fit:cover;display:block}
-.qr-levels-wrap{margin-top:12px;border:1px solid var(--line);border-radius:10px;overflow:auto;max-height:360px}
+.qr-levels-wrap{margin-top:12px;border:1px solid var(--line);border-radius:10px;overflow:auto;max-height:380px}
 .qr-levels-wrap table{font-size:12px}
 .qr-levels-wrap th{cursor:default}
-.qr-levels-wrap input,.qr-levels-wrap select{padding:5px 6px;font-size:12px;border-radius:6px;border:1px solid var(--line-strong);width:100%;min-width:70px;background:#fff}
+.qr-levels-wrap input,.qr-levels-wrap select{padding:5px 6px;font-size:12px;border-radius:6px;border:1px solid var(--line-strong);width:100%;min-width:74px;background:#fff}
 .qr-levels-wrap input[type=checkbox]{width:auto;min-width:0}
+.qr-mat-desc{margin-top:4px;font-size:11px;line-height:1.25;color:var(--accent-soft);font-weight:600;min-height:14px;max-width:210px;white-space:normal}
+.qr-mat-desc.empty{color:var(--muted);font-weight:400}
 .qr-status{margin-top:10px;font-size:12.5px;padding:8px 12px;border-radius:8px;background:var(--surface-2);border:1px solid var(--line)}
 .qr-status.ok{color:var(--good);border-color:#bbf7d0;background:#f0fdf4}
 .qr-status.err{color:var(--bad);border-color:#fecaca;background:#fef2f2}
@@ -289,7 +291,7 @@ html.authed #loginGate{display:none}
         <button role="tab" data-view="analisis" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"></path></svg>Análisis de movimientos</button>
         <button role="tab" data-view="movimientos" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M3 10h18M3 15h18M9 4v16"></path></svg>Reporte de Movimiento (SAP)</button>
       </nav>
-      <div class="sidefoot" id="sidefoot"><button class="btn ghost sm" id="btnsync">Actualizar desde nube</button><button class="btn ghost sm" id="btnload">Cargar otro Excel</button><button class="btn ghost sm" id="btnclear">Borrar datos</button></div>
+      <div class="sidefoot" id="sidefoot"><button class="btn sm" id="btnqr" type="button">Consultar/Editar Ubicaciones</button><button class="btn ghost sm" id="btnsync">Actualizar desde nube</button><button class="btn ghost sm" id="btnload">Cargar otro Excel</button><button class="btn ghost sm" id="btnclear">Borrar datos</button></div>
     </aside>
     <main id="main"></main>
   </div>
@@ -336,7 +338,7 @@ const CATS=[
 const CAT_BY_KEY={};CATS.forEach(c=>CAT_BY_KEY[c.k]=c);
 const CATS_LIBRES=['vacia','ubicaciones ganadas'];
 const LS_KEY='panel-almacen-1811.v3';
-const APP_VERSION='v3.4 · QR Pasillo/Columna';
+const APP_VERSION='v3.5 · Verificación en QR';
 const VALID_VIEWS=['resumen','mapa','stock','libres','analisis','movimientos'];
 
 const $=s=>document.querySelector(s);
@@ -399,6 +401,7 @@ function parseWorkbook(wb,fileName){
     const ix=(...ks)=>{for(const k of ks){const i=h.findIndex(x=>x.includes(k));if(i>=0)return i}return -1};
     const I={mat:0,nom:ix('nombre'),umb:ix('umb'),tipo:ix('descripcion de tipo'),linea:ix('linea'),pres:ix('presentacion'),
       bultos:ix('bultos x pallet'),cpal:ix('cantidad x pallet'),env:ix('tipo de envase'),alm:ix('almacenamiento'),peso:ix('peso neto')};
+    if(I.nom<0)I.nom=1;
     rows.slice(1).forEach(r=>{const k=str(r[0]);if(!k)return;
       data.mats[k]={nom:str(r[I.nom]),umb:str(r[I.umb]),tipo:str(r[I.tipo]),linea:str(r[I.linea]),pres:str(r[I.pres]),
         bultos:num(r[I.bultos]),cpal:num(r[I.cpal]),env:str(r[I.env]),alm:str(r[I.alm]),peso:num(r[I.peso])}});
@@ -610,7 +613,7 @@ function render(){
   if(!S&&UI.view!=='resumen')UI.view='resumen';
   document.querySelectorAll('#side button').forEach(b=>{b.setAttribute('aria-selected',b.dataset.view===UI.view);b.disabled=!S&&b.dataset.view!=='resumen'});
   updateStatusPill();
-  $('#sidefoot').innerHTML=`<button class="btn sm" id="btnqr" type="button">Escanear QR</button><button class="btn ghost sm" id="btnsync">Actualizar desde nube</button>`+(S?`<button class="btn ghost sm" id="btnload">Cargar otro Excel</button><button class="btn ghost sm" id="btnclear">Borrar datos</button>`:`<button class="btn ghost sm" id="btnload">Cargar Excel local</button>`)+`<div class="note" style="font-size:11px;text-align:center;margin-top:2px">${APP_VERSION}</div>`;
+  $('#sidefoot').innerHTML=`<button class="btn sm" id="btnqr" type="button">Consultar/Editar Ubicaciones</button><button class="btn ghost sm" id="btnsync">Actualizar desde nube</button>`+(S?`<button class="btn ghost sm" id="btnload">Cargar otro Excel</button><button class="btn ghost sm" id="btnclear">Borrar datos</button>`:`<button class="btn ghost sm" id="btnload">Cargar Excel local</button>`)+`<div class="note" style="font-size:11px;text-align:center;margin-top:2px">${APP_VERSION}</div>`;
   const m=$('#main');
   if(!S){m.innerHTML=dropHTML();return}
   if(UI.view==='resumen')m.innerHTML=resumenHTML();
@@ -1427,7 +1430,7 @@ document.addEventListener('click',function(e){
 <div class="qr-backdrop" id="qrModal" role="dialog" aria-modal="true" aria-labelledby="qrTitle">
   <div class="qr-modal">
     <div class="qr-head">
-      <h3 id="qrTitle">Escáner y Registro QR por Columna · Supabase</h3>
+      <h3 id="qrTitle">Consultar/Editar Ubicaciones</h3>
       <button class="btn ghost sm" type="button" id="qrClose">Cerrar</button>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
@@ -1484,7 +1487,7 @@ document.addEventListener('click',function(e){
       <div class="qr-status" id="qrStatus">Selecciona un pasillo y columna o activa la cámara QR.</div>
       <div class="qr-actions">
         <button class="btn ghost sm" type="button" id="qrCancel">Cancelar</button>
-        <button class="btn sm" type="submit" id="qrSave">Guardar cambios en Supabase</button>
+        <button class="btn sm" type="submit" id="qrSave">Guardar cambios</button>
       </div>
     </form>
   </div>
@@ -1566,6 +1569,14 @@ function getSessionUser(){
 
 function escAttr(v){
   return String(v == null ? '' : v).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+}
+
+function lookupMaterialNombre(code, fallback){
+  const k = String(code || '').trim();
+  if(!k) return '';
+  const m = window.__almacen && window.__almacen.mat ? window.__almacen.mat(k) : null;
+  if(m && m.nom) return m.nom;
+  return fallback || '';
 }
 
 function layoutInfo(code){
@@ -1683,6 +1694,30 @@ function setStatus(msg, kind){
   el.className = 'qr-status' + (kind ? ' ' + kind : '');
 }
 
+function syncRowMaterialDesc(tr){
+  if(!tr) return;
+  const inp = tr.querySelector('.qr-mat');
+  const descEl = tr.querySelector('.qr-mat-desc');
+  if(!inp || !descEl) return;
+  const code = inp.value.trim();
+  if(!code){
+    descEl.textContent = '';
+    descEl.classList.add('empty');
+    tr.dataset.matnom = '';
+    return;
+  }
+  const nom = lookupMaterialNombre(code, code === tr.dataset.matcod ? tr.dataset.matnom : '');
+  if(nom){
+    descEl.textContent = nom;
+    descEl.classList.remove('empty');
+    tr.dataset.matnom = nom;
+  }else{
+    descEl.textContent = 'No encontrado en Verificación';
+    descEl.classList.add('empty');
+    tr.dataset.matnom = '';
+  }
+}
+
 function renderLevelsTable(target, existingMap){
   const wrap = document.getElementById('qrLevelsContainer');
   if(!wrap) return;
@@ -1704,20 +1739,24 @@ function renderLevelsTable(target, existingMap){
         }
       }
     }
-    const lv = code.split('.')[2] || '';
-    return `<tr data-lvl-code="${escAttr(code)}" data-origen="${origen}" data-matcod="${escAttr(r.material_codigo || '')}" data-matnom="${escAttr(r.material_nombre || '')}" data-obs="${escAttr(r.observacion || '')}">
+    const matCod = r.material_codigo || '';
+    const matNom = lookupMaterialNombre(matCod, r.material_nombre || '');
+    return `<tr data-lvl-code="${escAttr(code)}" data-origen="${origen}" data-matcod="${escAttr(matCod)}" data-matnom="${escAttr(matNom)}" data-obs="${escAttr(r.observacion || '')}">
       <td style="text-align:center"><input type="checkbox" class="qr-dirty" title="Marcar para guardar"></td>
-      <td class="mono"><b>${escAttr(code)}</b> <span class="note">N${escAttr(lv)}</span>${origen === 'layout' ? ' <span class="note" title="Sin registro en Supabase: datos tomados del layout/Excel">·Excel</span>' : ''}</td>
+      <td class="mono"><b>${escAttr(code)}</b>${origen === 'layout' ? ' <span class="note" title="Sin registro en Supabase: datos tomados del layout/Excel">·Excel</span>' : ''}</td>
       <td><select class="qr-cat">${optsHtml(r.categoria || 'vacia')}</select></td>
-      <td><input class="qr-mat" value="${escAttr(r.material_codigo || '')}" placeholder="Cód."></td>
+      <td>
+        <input class="qr-mat" value="${escAttr(matCod)}" placeholder="Cód.">
+        <div class="qr-mat-desc${matNom ? '' : ' empty'}">${escAttr(matNom)}</div>
+      </td>
       <td><input class="qr-lote" value="${escAttr(r.lote || '')}" placeholder="Lote"></td>
       <td><input class="qr-cant" type="number" step="any" value="${escAttr(r.cantidad != null ? r.cantidad : 0)}"></td>
-      <td><input class="qr-um" value="${escAttr(r.um || '')}" placeholder="KG/UN"></td>
+      <td><select class="qr-um" data-current-um="${escAttr(r.um || '')}"><option value="KG" ${(!r.um || (r.um || '').toUpperCase() === 'KG') ? 'selected' : ''}>KG</option><option value="L" ${(r.um || '').toUpperCase() === 'L' ? 'selected' : ''}>L</option><option value="UN" ${(r.um || '').toUpperCase() === 'UN' ? 'selected' : ''}>UN</option>${(r.um && !['KG','L','UN'].includes((r.um || '').toUpperCase())) ? `<option value="${escAttr(r.um)}" selected>${escAttr(r.um)}</option>` : ''}</select></td>
       <td><input class="qr-venc" type="date" value="${escAttr(r.vencimiento || '')}"></td>
     </tr>`;
   }).join('');
   wrap.innerHTML = `<div class="qr-levels-wrap"><table><thead><tr>
-    <th style="width:34px"><input type="checkbox" id="qrAll" title="Marcar / desmarcar todos"></th><th>Nivel</th><th>Categoría</th><th>Material</th><th>Lote</th><th>Cant.</th><th>UM</th><th>Vence</th>
+    <th style="width:34px"><input type="checkbox" id="qrAll" title="Marcar / desmarcar todos"></th><th>Ubicación</th><th>Categoría</th><th>Material</th><th>Lote</th><th>Cant.</th><th>UM</th><th>Vence</th>
   </tr></thead><tbody>${rowsHtml}</tbody></table></div>`;
 }
 
@@ -1727,10 +1766,10 @@ async function cargarSeleccionActual(){
   try{
     const map = await sbGetUbicacionesBatch(target.levels);
     renderLevelsTable(target, map);
-    setStatus(`Listo: ${target.code} (${Object.keys(map).length}/${target.levels.length} niveles en Supabase).`, 'ok');
+    setStatus(`Listo: ${target.code} (${Object.keys(map).length}/${target.levels.length} niveles).`, 'ok');
   }catch(err){
     renderLevelsTable(target, {});
-    setStatus(`Listo: ${target.code} desde layout local (${friendlyErr(err)}).`, '');
+    setStatus(`Listo: ${target.code} (0/${target.levels.length} niveles · ${friendlyErr(err)}).`, '');
   }
 }
 
@@ -1829,7 +1868,7 @@ async function startCam(){
 function ensureSideBtn(){
   const foot = document.getElementById('sidefoot');
   if(foot && !document.getElementById('btnqr')){
-    const b = document.createElement('button'); b.className = 'btn sm'; b.id = 'btnqr'; b.type = 'button'; b.textContent = 'Escanear QR';
+    const b = document.createElement('button'); b.className = 'btn sm'; b.id = 'btnqr'; b.type = 'button'; b.textContent = 'Consultar/Editar Ubicaciones';
     foot.prepend(b);
   }
   const detail = document.getElementById('detail');
@@ -1841,7 +1880,7 @@ function ensureSideBtn(){
       const single = /^(XX|ZA|ZB)$/.test(parts[0]);
       const target = single || parts.length < 2 ? full : (parts[0] + '.' + parts[1]);
       const b = document.createElement('button'); b.className = 'btn ghost sm'; b.id = 'btnqrDetail'; b.type = 'button';
-      b.textContent = single ? 'Registrar / Editar QR' : 'QR Columna ' + target;
+      b.textContent = single ? 'Consultar/Editar Ubicaciones' : 'QR Columna ' + target;
       b.dataset.qrCode = target;
       top.appendChild(b);
     }
@@ -1881,8 +1920,10 @@ function markDirty(e){
     levelsBox.querySelectorAll('.qr-dirty').forEach(cb => { cb.checked = el.checked; });
     return;
   }
+  const tr = el.closest('tr');
+  if(tr && el.classList.contains('qr-mat')) syncRowMaterialDesc(tr);
   if(el.classList.contains('qr-dirty')) return;
-  const cb = el.closest('tr') && el.closest('tr').querySelector('.qr-dirty');
+  const cb = tr && tr.querySelector('.qr-dirty');
   if(cb) cb.checked = true;
 }
 levelsBox.addEventListener('input', markDirty);
@@ -1908,11 +1949,7 @@ document.getElementById('qrForm').addEventListener('submit', async e => {
     const um = tr.querySelector('.qr-um').value.trim() || null;
     const venc = tr.querySelector('.qr-venc').value || null;
     const obs = obsGen || tr.dataset.obs || null;
-    let matNom = null;
-    if(matCod){
-      if(matCod === tr.dataset.matcod && tr.dataset.matnom) matNom = tr.dataset.matnom;
-      else{ const m = window.__almacen && window.__almacen.mat(matCod); matNom = m && m.nom ? m.nom : null; }
-    }
+    const matNom = matCod ? (lookupMaterialNombre(matCod, tr.dataset.matnom) || null) : null;
     upserts.push({
       codigo: code, zona: p[0], pasillo: p[0], columna: +p[1], nivel: +p[2],
       categoria: categoria, ocupada: !['vacia', 'ubicaciones ganadas'].includes(categoria),
@@ -1937,6 +1974,7 @@ document.getElementById('qrForm').addEventListener('submit', async e => {
       tr.querySelector('.qr-dirty').checked = false;
       tr.dataset.origen = 'supabase';
       tr.dataset.matcod = tr.querySelector('.qr-mat').value.trim();
+      syncRowMaterialDesc(tr);
     });
     setStatus(`Guardados ${upserts.length} nivel(es) en Supabase ✓ y layout actualizado`, 'ok');
   }catch(err){
