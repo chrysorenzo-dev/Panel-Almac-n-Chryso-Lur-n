@@ -362,7 +362,7 @@ const CATS=[
 const CAT_BY_KEY={};CATS.forEach(c=>CAT_BY_KEY[c.k]=c);
 const CATS_LIBRES=['vacia','ubicaciones ganadas'];
 const LS_KEY='panel-almacen-1811.v3';
-const APP_VERSION='v3.5 · Verificación en QR';
+const APP_VERSION='v3.6 · Guardado multicódigo';
 const VALID_VIEWS=['resumen','mapa','stock','libres','analisis','movimientos'];
 
 const $=s=>document.querySelector(s);
@@ -507,6 +507,30 @@ function parseWorkbook(wb,fileName){
   }else missing.push('maestro');
   data.missing=missing;
   return data;
+}
+
+function normalizeItemsList(rawItems, fallbackRow){
+  if(Array.isArray(rawItems) && rawItems.length){
+    return rawItems.map(it => ({
+      material_codigo: String(it.material_codigo || it.mat || '').trim(),
+      material_nombre: String(it.material_nombre || it.nom || '').trim(),
+      lote: String(it.lote || '').trim(),
+      cantidad: Number(it.cantidad != null ? it.cantidad : (it.cant != null ? it.cant : 0)) || 0,
+      um: String(it.um || it.umb || 'KG').trim() || 'KG',
+      vencimiento: String(it.vencimiento || it.venc || '').trim()
+    })).filter(it => it.material_codigo || it.lote || it.cantidad);
+  }
+  if(fallbackRow && (fallbackRow.material_codigo || fallbackRow.lote || Number(fallbackRow.cantidad))){
+    return [{
+      material_codigo: String(fallbackRow.material_codigo || '').trim(),
+      material_nombre: String(fallbackRow.material_nombre || '').trim(),
+      lote: String(fallbackRow.lote || '').trim(),
+      cantidad: Number(fallbackRow.cantidad) || 0,
+      um: String(fallbackRow.um || 'KG').trim() || 'KG',
+      vencimiento: String(fallbackRow.vencimiento || '').trim()
+    }];
+  }
+  return [];
 }
 
 let S=null;
@@ -1321,7 +1345,7 @@ document.addEventListener('click',e=>{
   if(t.dataset.sort){UI.sort=UI.sort.k===t.dataset.sort?{k:t.dataset.sort,dir:-UI.sort.dir}:{k:t.dataset.sort,dir:1};render();return}
   if(t.dataset.mode){UI.map.mode=t.dataset.mode;render();return}
   if(t.dataset.cat){const s=UI.map.cats;s.has(t.dataset.cat)?s.delete(t.dataset.cat):s.add(t.dataset.cat);render();return}
-  if(t.dataset.code){UI.sel=t.dataset.code;document.querySelectorAll('.cell.sel').forEach(x=>x.classList.remove('sel'));t.classList.add('sel');$('#detail').innerHTML=detailHTML();return}
+  if(t.dataset.code&&t.classList.contains('cell')){UI.sel=t.dataset.code;document.querySelectorAll('.cell.sel').forEach(x=>x.classList.remove('sel'));t.classList.add('sel');$('#detail').innerHTML=detailHTML();return}
 });
 $('#file').addEventListener('change',e=>{loadFile(e.target.files[0]);e.target.value=''});
 ['dragover','dragenter'].forEach(ev=>document.addEventListener(ev,e=>{e.preventDefault();const d=$('#drop');if(d)d.classList.add('over')}));
@@ -1346,6 +1370,7 @@ document.addEventListener('visibilitychange',()=>{
 
 const h0=location.hash.slice(1);if(VALID_VIEWS.includes(h0))UI.view=h0;
 window.__almacen={
+  normalizeItemsList:normalizeItemsList,
   cat:k=>S&&S.cellMap?S.cellMap[k]:null,
   items:k=>S&&S.maestro?(S.maestro[k]||[]):[],
   mat:k=>S&&S.mats?(S.mats[k]||null):null,
@@ -1369,6 +1394,7 @@ window.__almacen={
           lote:it.lote,
           venc:it.vencimiento,
           cant:it.cantidad,
+          um:it.um,
           obs:r.observacion||''
         }));
       }else if(r.material_codigo){
@@ -1595,6 +1621,7 @@ const CAT_KEYS = new Set(CAT_OPTIONS.map(c => c[0]));
 
 function friendlyErr(err){
   const m = String(err && err.message || err);
+  if(/PGRST204/i.test(m)) return 'falta una columna en Supabase. Ejecuta el script SQL actualizado.';
   if(/PGRST205|42P01|does not exist|Could not find the table/i.test(m)) return 'la tabla no existe en Supabase.';
   if(/42501|row-level security|permission denied/i.test(m)) return 'Supabase bloqueó la operación (RLS).';
   if(/Failed to fetch|NetworkError|Load failed/i.test(m)) return 'sin conexión con Supabase.';
@@ -1630,29 +1657,7 @@ function escAttr(v){
 }
 
 
-function normalizeItemsList(rawItems, fallbackRow){
-  if(Array.isArray(rawItems) && rawItems.length){
-    return rawItems.map(it => ({
-      material_codigo: String(it.material_codigo || it.mat || '').trim(),
-      material_nombre: String(it.material_nombre || it.nom || '').trim(),
-      lote: String(it.lote || '').trim(),
-      cantidad: Number(it.cantidad != null ? it.cantidad : (it.cant != null ? it.cant : 0)) || 0,
-      um: String(it.um || it.umb || 'KG').trim() || 'KG',
-      vencimiento: String(it.vencimiento || it.venc || '').trim()
-    })).filter(it => it.material_codigo || it.lote || it.cantidad);
-  }
-  if(fallbackRow && (fallbackRow.material_codigo || fallbackRow.lote || Number(fallbackRow.cantidad))){
-    return [{
-      material_codigo: String(fallbackRow.material_codigo || '').trim(),
-      material_nombre: String(fallbackRow.material_nombre || '').trim(),
-      lote: String(fallbackRow.lote || '').trim(),
-      cantidad: Number(fallbackRow.cantidad) || 0,
-      um: String(fallbackRow.um || 'KG').trim() || 'KG',
-      vencimiento: String(fallbackRow.vencimiento || '').trim()
-    }];
-  }
-  return [];
-}
+const normalizeItemsList = window.__almacen.normalizeItemsList;
 
 function lookupMaterialNombre(code, fallback){
   const k = String(code || '').trim();
@@ -2173,7 +2178,7 @@ document.getElementById('qrForm').addEventListener('submit', async e => {
   const destino = document.getElementById('qrDestino').value.trim().toUpperCase() || null;
   const obsGen = document.getElementById('qrObs').value.trim();
   const usr = getSessionUser();
-  const selectedRows = [...document.querySelectorAll('#qrLevelsContainer tbody tr')].filter(tr => tr.querySelector('.qr-dirty').checked);
+  const selectedRows = [...document.querySelectorAll('#qrLevelsContainer tbody tr[data-lvl-code]')].filter(tr => tr.querySelector('.qr-dirty').checked);
   if(!selectedRows.length){ setStatus('Marca al menos un nivel antes de guardar.', 'err'); return; }
   const nowIso = new Date().toISOString();
   const upserts = [], movs = [];
@@ -2190,7 +2195,7 @@ document.getElementById('qrForm').addEventListener('submit', async e => {
       const mUm = entry.querySelector('.qr-um').value.trim() || 'KG';
       const mVenc = entry.querySelector('.qr-venc').value || '';
       const mNom = mCod ? (lookupMaterialNombre(mCod, entry.dataset.matnom) || '') : '';
-      if(mCod || mLote || mCant || entry.classList.contains('qr-sub-row')){
+      if(mCod || mLote || mCant){
         itemsList.push({
           material_codigo: mCod,
           material_nombre: mNom,
